@@ -4,6 +4,7 @@
 
 %Method "[^"]+::[^"]+\(\)" might add "[^"]+" as a native return type declaration in the future\. Do the same in (?:implementation|child class) "Drupal\\(?:entity_reference_revisions|graphql|paragraphs)\\[^"]+" now to avoid errors or add an explicit @return annotation to suppress this message%
 %Code in (?:entity_reference_revisions|graphql|paragraphs)\.module is deprecated in drupal:11\.5\.0%
+%^(?:entity_reference_revisions|graphql|paragraphs)_module_implements_alter without a #\[LegacyModuleImplementsAlter\] attribute%
 
 # Called by paragraphs_install(); this project does not call it.
 %module_set_weight\(\) is deprecated in drupal:11\.5\.0%

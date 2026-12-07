@@ -219,6 +219,32 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that a path is shown again when the frontend page missed hfe:show.
+   *
+   * A page that loads before client.js listens misses the message; client.js
+   * then reports the page's own path in hfe:ready.
+   */
+  public function testMissedShowSentAgain(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Unsaved title');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
+    $live = $this->previewParam('path');
+
+    // The preview misses the next hfe:show, like a page before client.js runs.
+    $this->getSession()->executeScript("const w = document.querySelector('.hfe-preview').contentWindow; const post = w.postMessage; w.postMessage = function (message, ...rest) { if (message?.type === 'hfe:show' && !window.hfeMissed) { window.hfeMissed = true; return; } return post.call(this, message, ...rest); };");
+    $this->getSession()->executeScript('window.confirm = () => true;');
+    $this->getSession()->getPage()->pressButton('Close');
+    $this->assertTrue($this->getSession()->wait(10000, 'window.hfeMissed === true'));
+    // client.js starts late and reports the path its page was loaded with.
+    $this->getSession()->executeScript("document.querySelector('.hfe-preview').contentWindow.Function(\"parent.postMessage({v: 1, type: 'hfe:ready', targets: [], path: '$live'}, '*')\")();");
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Original'"));
+    $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
+  }
+
+  /**
    * Tests that the last path shown wins when token requests overlap.
    *
    * A live preview's token that arrives after the saved page's is stale.

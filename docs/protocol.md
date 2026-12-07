@@ -56,5 +56,6 @@ and `token` query parameters and reloads.
    `Referrer-Policy: no-referrer` on that route.
 4. A revalidate endpoint checking `X-HFE-Revalidate-Secret`. Body:
    `{"entities":[{"type","uuid","langcode","path"?}]}`. `path` is the
-   canonical path of that translation (alias and language prefix, without
-   host or Drupal's base path), only for entity types that have one.
+   page of that translation (alias and language prefix, without host or
+   Drupal's base URL), only for entities with a page of their own: not for
+   menu links, whose canonical URL is their edit form.

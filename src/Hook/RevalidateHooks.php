@@ -17,10 +17,28 @@ final class RevalidateHooks {
   ) {}
 
   /**
-   * Implements hook_entity_insert(), hook_entity_update() and hook_entity_predelete().
+   * Implements hook_entity_insert() and hook_entity_update().
    */
   public function revalidate(EntityInterface $entity): void {
     $this->revalidator->queue($entity);
+  }
+
+  /**
+   * Implements hook_entity_predelete().
+   *
+   * By hook_entity_delete the path alias is gone, so paths are read now.
+   */
+  public function predelete(EntityInterface $entity): void {
+    $this->revalidator->prepareDelete($entity);
+  }
+
+  /**
+   * Implements hook_entity_delete().
+   *
+   * Queued only now, so a delete that fails is not sent.
+   */
+  public function delete(EntityInterface $entity): void {
+    $this->revalidator->queueDeleted($entity);
   }
 
 }

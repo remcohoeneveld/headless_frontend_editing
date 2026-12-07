@@ -81,9 +81,14 @@ function headless_frontend_editing_entity_update(EntityInterface $entity): void 
 
 /**
  * Implements hook_entity_predelete().
- *
- * Predelete: on delete the path alias is gone before hook_entity_delete.
  */
 function headless_frontend_editing_entity_predelete(EntityInterface $entity): void {
-  \Drupal::service(RevalidateHooks::class)->revalidate($entity);
+  \Drupal::service(RevalidateHooks::class)->predelete($entity);
+}
+
+/**
+ * Implements hook_entity_delete().
+ */
+function headless_frontend_editing_entity_delete(EntityInterface $entity): void {
+  \Drupal::service(RevalidateHooks::class)->delete($entity);
 }

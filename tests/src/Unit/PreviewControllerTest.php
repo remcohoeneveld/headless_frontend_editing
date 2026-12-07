@@ -20,6 +20,7 @@ final class PreviewControllerTest extends UnitTestCase {
    * @testWith ["/sub/node/1", "/sub", "/node/1"]
    *           ["/node/1", "", "/node/1"]
    *           ["/subway/x", "/sub", "/subway/x"]
+   *           ["/sub/index.php/node/1", "/sub/index.php", "/node/1"]
    */
   public function testWithoutBasePath(string $path, string $base, string $expected): void {
     $this->assertSame($expected, PreviewController::withoutBasePath($path, $base));

@@ -10,3 +10,5 @@ variables:
   OPT_IN_TEST_PREVIOUS_MINOR: 1
   OPT_IN_TEST_NEXT_MINOR: 1
   OPT_IN_TEST_NEXT_MAJOR: 1
+  # Lets the next major jobs install modules that don't declare Drupal 12 yet.
+  _LENIENT_ALLOW_LIST: graphql,typed_data,paragraphs,entity_reference_revisions

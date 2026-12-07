@@ -72,6 +72,10 @@
   let replacing = false;
   // Counts show() calls: tokens can arrive out of order, the last call wins.
   let shows = 0;
+  // The path last sent with hfe:show, until a frontend page reports it.
+  let shown = null;
+  // Whether that path was sent again already.
+  let resent = false;
   let csrfToken = null;
 
   /**
@@ -128,6 +132,10 @@
    */
   const show = (path) => {
     shows += 1;
+    // Until its token arrives there is nothing to send again: a page that
+    // reports itself meanwhile gets this call's hfe:show.
+    shown = null;
+    resent = false;
     const call = shows;
     csrf()
       .then((csrfToken) =>
@@ -141,10 +149,29 @@
       .then((response) => response.json())
       .then(({ token }) => {
         if (call === shows) {
+          shown = path;
           toFrontend({ type: 'hfe:show', path, token });
         }
       })
       .catch(warn);
+  };
+
+  /**
+   * Shows the path sent last again when a frontend page reports another one.
+   *
+   * A page that loads before client.js listens misses hfe:show. Sent again
+   * once, so a frontend that rewrites paths cannot loop.
+   *
+   * @param {*} path
+   *   The path the frontend page reports in hfe:ready.
+   */
+  const reshow = (path) => {
+    if (path === shown) {
+      shown = null;
+    } else if (shown !== null && typeof path === 'string' && !resent) {
+      show(shown);
+      resent = true;
+    }
   };
 
   /**
@@ -265,6 +292,7 @@
       const { actions } = hfe;
       if (data.type === 'hfe:ready' && Array.isArray(data.targets)) {
         describe(data.targets);
+        reshow(data.path);
       } else if (
         data.type === 'hfe:action' &&
         typeof data.target === 'string' &&

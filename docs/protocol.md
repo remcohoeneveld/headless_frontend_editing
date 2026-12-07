@@ -6,7 +6,7 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 
 | Direction | Type | Payload |
 |---|---|---|
-| frontend to Drupal | `hfe:ready` | `{targets: [{id, lang}]}` |
+| frontend to Drupal | `hfe:ready` | `{targets: [{id, lang}], path}`; `path` is the page's `path` query parameter, or `null` |
 | frontend to Drupal | `hfe:action` | `{target, lang, action}`; action is `edit`, `up`, `down`, `delete`, `add-before` or `add-after` |
 | frontend to Drupal | `hfe:navigate` | `{path}`, a same-origin path (parsed with `URL`, not matched) |
 | Drupal to frontend | `hfe:describe` | `{targets: [{id, lang, label, actions: [{id, label, disabled}]}]}` |
@@ -15,9 +15,12 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 | sidebar to host (same origin) | `hfe:saved` | `{}` |
 
 `client.js` sends `hfe:ready` once targets exist and again when new ones appear
-(it observes DOM mutations). Labels and actions in `hfe:describe` come from
-Drupal, already translated and filtered by access. `hfe:navigate` keeps
-the host's route in sync when a visitor follows an internal link.
+(it observes DOM mutations). A page that loads before `client.js` listens
+misses `hfe:show`: when `hfe:ready` reports another path than the one Drupal
+sent last, Drupal sends that one again, once. Labels and actions in
+`hfe:describe` come from Drupal, already translated and filtered by access.
+`hfe:navigate` keeps the host's route in sync when a visitor follows an
+internal link.
 
 ## Targets
 

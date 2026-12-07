@@ -189,6 +189,8 @@
         const [id, lang] = key.split('|');
         return { id, lang };
       }),
+      // Lets Drupal show a path again that this page loaded too late for.
+      path: new URL(window.location.href).searchParams.get('path'),
     });
   };
 

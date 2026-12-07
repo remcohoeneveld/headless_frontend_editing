@@ -219,6 +219,33 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that the last path shown wins when token requests overlap.
+   *
+   * A live preview's token that arrives after the saved page's is stale.
+   */
+  public function testLastShownPathWins(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Unsaved title');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
+    $live = $this->previewParam('path');
+
+    // Holds back the next token response, a live preview's, for 2 seconds.
+    $this->getSession()->executeScript("const fetch = window.fetch; window.fetch = (url, ...rest) => { const response = fetch(url, ...rest); if (url !== drupalSettings.headlessFrontendEditing.tokenUrl || window.hfeHeld) return response; window.hfeHeld = true; return response.then((r) => new Promise((resolve) => setTimeout(() => { window.hfeReleased = true; resolve(r); }, 2000))); };");
+    $this->getSession()->executeScript("document.querySelector('.hfe-editor__frame').contentWindow.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
+    $this->assertTrue($this->getSession()->wait(5000, 'window.hfeHeld === true'));
+    // Close shows the saved page while the live preview's token is held.
+    $this->getSession()->executeScript('window.confirm = () => true;');
+    $this->getSession()->getPage()->pressButton('Close');
+    $this->assertTrue($this->getSession()->wait(10000, 'window.hfeReleased === true'));
+    $this->assertFalse($this->getSession()->wait(3000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
+    $this->assertSame('Original', $this->getSession()->evaluateScript("document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent"));
+    $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
+  }
+
+  /**
    * Tests that a click on an internal link in the preview moves the host.
    */
   public function testLinkClickNavigatesHost(): void {

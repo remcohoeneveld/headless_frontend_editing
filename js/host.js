@@ -70,6 +70,8 @@
   // Whether the sidebar is loading another page: until it loads, a live
   // preview from the page it replaces is stale.
   let replacing = false;
+  // Counts show() calls: tokens can arrive out of order, the last call wins.
+  let shows = 0;
   let csrfToken = null;
 
   /**
@@ -119,10 +121,14 @@
   /**
    * Shows a path in the preview, with a fresh preview token.
    *
+   * A later call replaces one still waiting for its token.
+   *
    * @param {string} path
    *   The frontend path.
    */
   const show = (path) => {
+    shows += 1;
+    const call = shows;
     csrf()
       .then((csrfToken) =>
         fetch(settings().tokenUrl, {
@@ -133,7 +139,11 @@
       )
       .then(ok)
       .then((response) => response.json())
-      .then(({ token }) => toFrontend({ type: 'hfe:show', path, token }))
+      .then(({ token }) => {
+        if (call === shows) {
+          toFrontend({ type: 'hfe:show', path, token });
+        }
+      })
       .catch(warn);
   };
 

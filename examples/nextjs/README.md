@@ -16,3 +16,8 @@ Add these headers for `/drupal-preview` in `next.config`:
 `Referrer-Policy: no-referrer`.
 
 This is an uncompiled sketch; its GraphQL query assumes `graphql_compose_routes`.
+
+If you gate the preview route on `draftMode()`: `next dev` sets the draft
+cookie with `SameSite=Lax`, so the browser does not send it inside the
+cross-site Drupal iframe and the check fails locally. Production builds set
+`SameSite=None; Secure`. The example relies on the preview token instead.

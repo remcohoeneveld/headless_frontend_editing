@@ -9,10 +9,12 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\DestructableInterface;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\TypedData\TranslatableInterface;
+use Drupal\headless_frontend_editing\Controller\PreviewController;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Tells the frontend which content changed, once per request.
@@ -22,7 +24,7 @@ final class Revalidator implements DestructableInterface {
   /**
    * Queued entities keyed by type, UUID and language.
    *
-   * @var array<string, array{type: string, uuid: string, langcode: string}>
+   * @var array<string, array{type: string, uuid: string, langcode: string, path?: string}>
    */
   private array $queue = [];
 
@@ -31,13 +33,16 @@ final class Revalidator implements DestructableInterface {
     private readonly ClientInterface $httpClient,
     #[Autowire(service: 'logger.channel.headless_frontend_editing')]
     private readonly LoggerInterface $logger,
+    private readonly RequestStack $requestStack,
   ) {}
 
   /**
    * Queues an entity when its type is configured to trigger revalidation.
    *
    * Every translation is queued: untranslatable fields change all of them,
-   * and a deleted entity is gone in every language.
+   * and a deleted entity is gone in every language. Entities with a canonical
+   * URL also get their frontend path, read now: on delete, before the alias
+   * goes.
    */
   public function queue(EntityInterface $entity): void {
     $type = $entity->getEntityTypeId();
@@ -48,8 +53,35 @@ final class Revalidator implements DestructableInterface {
     }
     $langcodes = $entity instanceof TranslatableInterface ? array_keys($entity->getTranslationLanguages()) : [$entity->language()->getId()];
     foreach ($langcodes as $langcode) {
-      $this->queue["$type:$uuid:$langcode"] = ['type' => $type, 'uuid' => $uuid, 'langcode' => $langcode];
+      $item = ['type' => $type, 'uuid' => $uuid, 'langcode' => $langcode];
+      $path = $this->path($entity instanceof TranslatableInterface ? $entity->getTranslation($langcode) : $entity);
+      if ($path !== NULL) {
+        $item['path'] = $path;
+      }
+      $this->queue["$type:$uuid:$langcode"] = $item;
     }
+  }
+
+  /**
+   * Returns the entity's frontend path, without Drupal's base path.
+   */
+  private function path(EntityInterface $entity): ?string {
+    // shortcut: after an alias change only the new path is sent, add the old
+    // one when a frontend needs it.
+    if (!$entity->hasLinkTemplate('canonical')) {
+      return NULL;
+    }
+    try {
+      // TRUE keeps cache metadata out of the render context of the save.
+      $url = $entity->toUrl()->toString(TRUE)->getGeneratedUrl();
+    }
+    catch (\Exception $e) {
+      // The path is optional: never fail a save over it.
+      return NULL;
+    }
+    // Language domains make the URL absolute; langcode names the language.
+    $path = parse_url($url, PHP_URL_PATH) ?: '/';
+    return PreviewController::withoutBasePath($path, $this->requestStack->getCurrentRequest()?->getBasePath() ?? '');
   }
 
   /**

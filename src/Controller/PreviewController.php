@@ -199,12 +199,15 @@ final class PreviewController extends ControllerBase {
   private function frontendPath(NodeInterface $node): string {
     return self::withoutBasePath(
       $node->toUrl('canonical')->toString(),
-      $this->requestStack->getCurrentRequest()->getBasePath(),
+      $this->requestStack->getCurrentRequest()->getBaseUrl(),
     );
   }
 
   /**
-   * Strips a Drupal base path (such as /sub) from the start of a path.
+   * Strips Drupal's base URL from the start of a path.
+   *
+   * Pass the request's base URL, as URLs are generated with it: /sub, or
+   * /sub/index.php for a request through index.php.
    */
   public static function withoutBasePath(string $path, string $base_path): string {
     return $base_path !== '' && str_starts_with($path, $base_path . '/') ? substr($path, strlen($base_path)) : $path;

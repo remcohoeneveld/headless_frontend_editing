@@ -21,6 +21,7 @@ final class PreviewControllerTest extends UnitTestCase {
   #[TestWith(['/sub/node/1', '/sub', '/node/1'])]
   #[TestWith(['/node/1', '', '/node/1'])]
   #[TestWith(['/subway/x', '/sub', '/subway/x'])]
+  #[TestWith(['/sub/index.php/node/1', '/sub/index.php', '/node/1'])]
   public function testWithoutBasePath(string $path, string $base, string $expected): void {
     $this->assertSame($expected, PreviewController::withoutBasePath($path, $base));
   }

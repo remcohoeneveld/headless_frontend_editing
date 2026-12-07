@@ -18,15 +18,32 @@ final class RevalidateHooks {
   ) {}
 
   /**
-   * Implements hook_entity_insert(), hook_entity_update() and hook_entity_predelete().
-   *
-   * Predelete: on delete the path alias is gone before hook_entity_delete.
+   * Implements hook_entity_insert() and hook_entity_update().
    */
   #[Hook('entity_insert')]
   #[Hook('entity_update')]
-  #[Hook('entity_predelete')]
   public function revalidate(EntityInterface $entity): void {
     $this->revalidator->queue($entity);
+  }
+
+  /**
+   * Implements hook_entity_predelete().
+   *
+   * By hook_entity_delete the path alias is gone, so paths are read now.
+   */
+  #[Hook('entity_predelete')]
+  public function predelete(EntityInterface $entity): void {
+    $this->revalidator->prepareDelete($entity);
+  }
+
+  /**
+   * Implements hook_entity_delete().
+   *
+   * Queued only now, so a delete that fails is not sent.
+   */
+  #[Hook('entity_delete')]
+  public function delete(EntityInterface $entity): void {
+    $this->revalidator->queueDeleted($entity);
   }
 
 }

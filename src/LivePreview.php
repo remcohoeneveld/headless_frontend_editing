@@ -76,7 +76,7 @@ final class LivePreview {
     $this->tempStoreFactory->get('node_preview')->set($key, $preview);
 
     $path = Url::fromRoute('entity.node.preview', ['node_preview' => $key, 'view_mode_id' => 'full'])->toString();
-    $path = PreviewController::withoutBasePath($path, $this->requestStack->getCurrentRequest()->getBasePath());
+    $path = PreviewController::withoutBasePath($path, $this->requestStack->getCurrentRequest()->getBaseUrl());
     return (new AjaxResponse())->addCommand(new LivePreviewCommand($path));
   }
 

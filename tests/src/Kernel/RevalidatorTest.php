@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Drupal\Tests\headless_frontend_editing\Kernel;
 
 use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityMalformedException;
+use Drupal\Core\Language\Language;
 use Drupal\Core\Site\Settings;
 use Drupal\headless_frontend_editing\Revalidator;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
+use Drupal\menu_link_content\Entity\MenuLinkContent;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\user\Entity\User;
@@ -22,6 +27,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request as HttpRequest;
 
 /**
  * Tests the on-demand frontend revalidation.
@@ -41,6 +47,8 @@ final class RevalidatorTest extends KernelTestBase {
     'text',
     'node',
     'language',
+    'link',
+    'menu_link_content',
     'path',
     'path_alias',
     'headless_frontend_editing',
@@ -77,6 +85,7 @@ final class RevalidatorTest extends KernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
     $this->installEntitySchema('path_alias');
+    $this->installEntitySchema('menu_link_content');
     $this->installSchema('node', ['node_access']);
     $this->installConfig(['node', 'headless_frontend_editing']);
     NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
@@ -97,6 +106,15 @@ final class RevalidatorTest extends KernelTestBase {
     $settings = Settings::getAll();
     $settings['headless_frontend_editing_revalidate_secret'] = $secret;
     new Settings($settings);
+  }
+
+  /**
+   * Makes a request the current one, with the session tear down expects.
+   */
+  private function pushRequest(HttpRequest $request): void {
+    $stack = $this->container->get('request_stack');
+    $request->setSession($stack->getSession());
+    $stack->push($request);
   }
 
   /**
@@ -235,9 +253,109 @@ final class RevalidatorTest extends KernelTestBase {
       new Client(['handler' => $stack]),
       $logger,
       $this->container->get('request_stack'),
+      $this->container->get('language_manager'),
     );
     $revalidator->queue($this->page('One'));
     $revalidator->destruct();
+  }
+
+  /**
+   * Entities without a page of their own get no path.
+   */
+  public function testNoPathWithoutOwnPage(): void {
+    // A menu link's canonical URL is its edit form; a path alias has none.
+    MenuLinkContent::create(['title' => 'Home', 'link' => ['uri' => 'internal:/'], 'menu_name' => 'main'])->save();
+    Node::create(['type' => 'page', 'title' => 'One', 'path' => ['alias' => '/one']])->save();
+    $this->container->get(Revalidator::class)->destruct();
+
+    $entities = json_decode((string) $this->history[0]['request']->getBody(), TRUE)['entities'];
+    $paths = array_column($entities, 'path', 'type');
+    $this->assertEqualsCanonicalizing(['menu_link_content', 'node', 'path_alias'], array_column($entities, 'type'));
+    $this->assertSame(['node' => '/one'], $paths);
+  }
+
+  /**
+   * A path that cannot be built is logged and left out, the entity is sent.
+   */
+  public function testPathFailureLogged(): void {
+    $entity = $this->createMock(EntityInterface::class);
+    $entity->method('getEntityTypeId')->willReturn('node');
+    $entity->method('getEntityType')->willReturn($this->container->get('entity_type.manager')->getDefinition('node'));
+    $entity->method('uuid')->willReturn('0b1f6a3e-0000-4000-8000-000000000000');
+    $entity->method('id')->willReturn(7);
+    $entity->method('language')->willReturn(new Language(['id' => 'en']));
+    $entity->method('toUrl')->willThrowException(new EntityMalformedException('No route.'));
+    $logger = $this->createMock(LoggerInterface::class);
+    $logger->expects($this->once())->method('warning')->with('No frontend path for @type @id: @message', $this->callback(fn($context) => $context['@id'] === 7));
+    $revalidator = new Revalidator(
+      $this->container->get('config.factory'),
+      $this->container->get('http_client'),
+      $logger,
+      $this->container->get('request_stack'),
+      $this->container->get('language_manager'),
+    );
+    $revalidator->queue($entity);
+    $revalidator->destruct();
+
+    $entities = json_decode((string) $this->history[0]['request']->getBody(), TRUE)['entities'];
+    $this->assertSame([['type' => 'node', 'uuid' => '0b1f6a3e-0000-4000-8000-000000000000', 'langcode' => 'en']], $entities);
+  }
+
+  /**
+   * A delete that fails after hook_entity_predelete sends nothing.
+   */
+  public function testFailedDeleteNotSent(): void {
+    $node = $this->page('One');
+    $revalidator = $this->container->get(Revalidator::class);
+    $revalidator->destruct();
+    $this->assertCount(1, $this->history);
+
+    // Predelete ran, but the delete threw before hook_entity_delete.
+    $revalidator->prepareDelete($node);
+    $revalidator->destruct();
+    $this->assertCount(1, $this->history);
+  }
+
+  /**
+   * Language-neutral content gets the default language's path.
+   */
+  public function testLanguageNeutralPath(): void {
+    $this->installConfig(['language']);
+    ConfigurableLanguage::createFromLangcode('nl')->save();
+    // Only a multilingual container processes outbound language URLs.
+    $this->container->get('kernel')->rebuildContainer();
+    // The editor works under /nl, so the URL language is Dutch.
+    $this->pushRequest(HttpRequest::create('/nl/node'));
+    $language_manager = $this->container->get('language_manager');
+    $this->assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
+    $language_manager->setNegotiator($this->container->get('language_negotiator'));
+    $language_manager->reset();
+    $this->assertSame('nl', $language_manager->getCurrentLanguage(Language::TYPE_URL)->getId());
+
+    $node = Node::create(['type' => 'page', 'title' => 'One', 'langcode' => 'und']);
+    $node->save();
+    $this->container->get(Revalidator::class)->destruct();
+
+    $entities = json_decode((string) $this->history[0]['request']->getBody(), TRUE)['entities'];
+    $this->assertSame('/node/' . $node->id(), $entities[0]['path']);
+  }
+
+  /**
+   * A request through index.php has it in its base URL: both are stripped.
+   */
+  public function testBaseUrlStripped(): void {
+    $request = HttpRequest::create('http://localhost/sub/index.php/node', 'GET', [], [], [], [
+      'SCRIPT_NAME' => '/sub/index.php',
+      'SCRIPT_FILENAME' => '/var/www/html/sub/index.php',
+    ]);
+    $this->pushRequest($request);
+    $this->container->get('router.request_context')->fromRequest($request);
+    $node = $this->page('One');
+    $this->assertSame('/sub/index.php/node/' . $node->id(), $node->toUrl()->toString());
+    $this->container->get(Revalidator::class)->destruct();
+
+    $entities = json_decode((string) $this->history[0]['request']->getBody(), TRUE)['entities'];
+    $this->assertSame('/node/' . $node->id(), $entities[0]['path']);
   }
 
   /**

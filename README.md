@@ -90,10 +90,12 @@ Next.js is in `examples/nextjs`.
    header `X-HFE-Revalidate-Secret` and body
    `{"entities":[{"type":"node","uuid":"…","langcode":"nl","path":"/nl/about"}]}`
    after a request that changed entities. Check the secret and refresh your
-   cache. `path` is the canonical path of that translation, for entity types
-   that have one, without host (with language domains, `langcode` tells the
-   domain); on delete it is the path the entity had. After an alias change
-   only the new path is sent.
+   cache. `path` is the page of that translation, without host (with language
+   domains, `langcode` tells the domain). It is only sent for entities with a
+   page of their own: menu links, whose canonical URL is their edit form, get
+   none. Language-neutral content gets the default language's path. On delete
+   it is the path the entity had; after an alias change only the new path is
+   sent.
 
 ### The `data-hfe` attribute
 

@@ -8,6 +8,8 @@ export async function POST(request: Request) {
   // Body: {"entities":[{"type":"node","uuid":"…","langcode":"en","path":"/about"}]}.
   // Tag your fetches with 'drupal' (or per uuid) and refresh them here, or call
   // revalidatePath(entity.path) for entities that carry a path.
-  revalidateTag('drupal');
+  // expire: 0, so the editor sees the saved content on the next visit instead
+  // of a stale copy while it revalidates ('max').
+  revalidateTag('drupal', { expire: 0 });
   return NextResponse.json({ revalidated: true });
 }

@@ -208,6 +208,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
 
     // Counts the token requests: each one shows a path in the preview.
     $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { if (url === drupalSettings.headlessFrontendEditing.tokenUrl) window.hfeTokens++; return fetch(url, ...rest); };");
+    // The preview page changes as hfe:show starts its reload, so client.js
+    // reports it again before the next page arrives, like a retry would.
+    $this->getSession()->executeScript("const w = document.querySelector('.hfe-preview').contentWindow; w.addEventListener('hfe:show', () => { const span = w.document.createElement('span'); span.setAttribute('data-hfe', 'node:0b1f6a3e-0000-4000-8000-000000000001'); w.document.body.append(span); });");
     // The message is built in the old page's realm, so its source is the
     // sidebar, like a live preview response that arrives late.
     $this->getSession()->executeScript("window.hfeConfirms = 0; window.confirm = () => { window.hfeConfirms++; return true; }; const old = document.querySelector('.hfe-editor__frame').contentWindow; document.querySelector('.hfe-tool--primary').click(); old.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");

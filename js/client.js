@@ -124,6 +124,8 @@
   let current = null;
   let announced = '';
   let described = false;
+  // Set when hfe:show reloads this page: the path it would report is stale.
+  let leaving = false;
   // Retry delays for hfe:ready until Drupal first answers: the host page may
   // not be listening yet when this frame starts.
   const RETRIES = [500, 1000, 2000, 4000, 8000];
@@ -172,6 +174,9 @@
    *   Whether to send even if the set is unchanged.
    */
   const announce = (force = false) => {
+    if (leaving) {
+      return;
+    }
     const keys = [
       ...new Set(
         [...document.querySelectorAll('[data-hfe]')]
@@ -481,6 +486,7 @@
           }),
         );
         if (proceed) {
+          leaving = true;
           const url = new URL(window.location.href);
           url.searchParams.set('path', data.path);
           url.searchParams.set('token', data.token);

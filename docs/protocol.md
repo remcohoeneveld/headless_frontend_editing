@@ -17,10 +17,11 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 `client.js` sends `hfe:ready` once targets exist and again when new ones appear
 (it observes DOM mutations). A page that loads before `client.js` listens
 misses `hfe:show`: when `hfe:ready` reports another path than the one Drupal
-sent last, Drupal sends that one again, once. Labels and actions in
-`hfe:describe` come from Drupal, already translated and filtered by access.
-`hfe:navigate` keeps the host's route in sync when a visitor follows an
-internal link.
+sent last, Drupal sends that one again, once. A page that reloads for
+`hfe:show` sends no more `hfe:ready`: the path it would report is stale. Labels
+and actions in `hfe:describe` come from Drupal, already translated and filtered
+by access. `hfe:navigate` keeps the host's route in sync when a visitor follows
+an internal link.
 
 ## Targets
 

@@ -13,7 +13,8 @@ export function Editable({ target, editing, children }: { target: string; editin
     const onShow = (event: Event) => {
       event.preventDefault();
       const { path, token } = (event as CustomEvent<{ path: string; token: string }>).detail;
-      router.replace(`?${new URLSearchParams({ path, token, edit: '1' })}`);
+      // scroll: false keeps the editor's place after each live preview or save.
+      router.replace(`?${new URLSearchParams({ path, token, edit: '1' })}`, { scroll: false });
     };
     window.addEventListener('hfe:show', onShow);
     return () => window.removeEventListener('hfe:show', onShow);

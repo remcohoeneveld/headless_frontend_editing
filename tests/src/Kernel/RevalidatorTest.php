@@ -40,6 +40,8 @@ final class RevalidatorTest extends KernelTestBase {
     'text',
     'node',
     'language',
+    'path',
+    'path_alias',
     'headless_frontend_editing',
   ];
 
@@ -73,6 +75,7 @@ final class RevalidatorTest extends KernelTestBase {
     parent::setUp();
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
+    $this->installEntitySchema('path_alias');
     $this->installSchema('node', ['node_access']);
     $this->installConfig(['node', 'headless_frontend_editing']);
     NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
@@ -123,8 +126,8 @@ final class RevalidatorTest extends KernelTestBase {
     $this->assertSame('test-secret', $request->getHeaderLine('X-HFE-Revalidate-Secret'));
     $body = json_decode((string) $request->getBody(), TRUE);
     $this->assertEqualsCanonicalizing([
-      ['type' => 'node', 'uuid' => $one->uuid(), 'langcode' => 'en'],
-      ['type' => 'node', 'uuid' => $two->uuid(), 'langcode' => 'en'],
+      ['type' => 'node', 'uuid' => $one->uuid(), 'langcode' => 'en', 'path' => '/node/' . $one->id()],
+      ['type' => 'node', 'uuid' => $two->uuid(), 'langcode' => 'en', 'path' => '/node/' . $two->id()],
     ], $body['entities']);
 
     // The queue is flushed: a second destruct sends nothing.
@@ -139,10 +142,11 @@ final class RevalidatorTest extends KernelTestBase {
     $this->installConfig(['language']);
     ConfigurableLanguage::createFromLangcode('nl')->save();
     $node = $this->page('One');
-    $node->addTranslation('nl', ['title' => 'Een'])->save();
+    $node->addTranslation('nl', ['title' => 'Een', 'path' => ['alias' => '/een']])->save();
+    // Each translation's own URL (the /nl prefix needs a multilingual site).
     $expected = [
-      ['type' => 'node', 'uuid' => $node->uuid(), 'langcode' => 'en'],
-      ['type' => 'node', 'uuid' => $node->uuid(), 'langcode' => 'nl'],
+      ['type' => 'node', 'uuid' => $node->uuid(), 'langcode' => 'en', 'path' => '/node/' . $node->id()],
+      ['type' => 'node', 'uuid' => $node->uuid(), 'langcode' => 'nl', 'path' => '/een'],
     ];
     $revalidator = $this->container->get(Revalidator::class);
     $revalidator->destruct();
@@ -154,8 +158,47 @@ final class RevalidatorTest extends KernelTestBase {
     $revalidator->destruct();
     $this->assertCount(2, $this->history);
     foreach ($this->history as $entry) {
-      $this->assertEqualsCanonicalizing($expected, json_decode((string) $entry['request']->getBody(), TRUE)['entities']);
+      $entities = json_decode((string) $entry['request']->getBody(), TRUE)['entities'];
+      $this->assertEqualsCanonicalizing($expected, array_values(array_filter($entities, fn($e) => $e['type'] === 'node')));
     }
+  }
+
+  /**
+   * The path is the alias, also when the node is deleted, which removes it.
+   */
+  public function testPathIsAliasOnDelete(): void {
+    $node = Node::create(['type' => 'page', 'title' => 'One', 'path' => ['alias' => '/one']]);
+    $node->save();
+    $revalidator = $this->container->get(Revalidator::class);
+    $revalidator->destruct();
+    $node->delete();
+    $revalidator->destruct();
+
+    $this->assertCount(2, $this->history);
+    foreach ($this->history as $entry) {
+      $entities = json_decode((string) $entry['request']->getBody(), TRUE)['entities'];
+      $this->assertSame(['/one'], array_column(array_filter($entities, fn($e) => $e['type'] === 'node'), 'path'));
+    }
+  }
+
+  /**
+   * With a language domain the URL is absolute; the path is still a path.
+   */
+  public function testDomainLanguagePath(): void {
+    $this->installConfig(['language']);
+    ConfigurableLanguage::createFromLangcode('nl')->save();
+    $this->config('language.negotiation')
+      ->set('url.source', 'domain')
+      ->set('url.domains', ['en' => 'example.com', 'nl' => 'nl.example.com'])
+      ->save();
+    // Only a multilingual container processes outbound language URLs.
+    $this->container->get('kernel')->rebuildContainer();
+    $node = $this->page('One');
+    $node->addTranslation('nl', ['title' => 'Een', 'path' => ['alias' => '/een']])->save();
+    $this->container->get(Revalidator::class)->destruct();
+
+    $entities = json_decode((string) $this->history[0]['request']->getBody(), TRUE)['entities'];
+    $this->assertEqualsCanonicalizing(['/node/' . $node->id(), '/een'], array_column(array_filter($entities, fn($e) => $e['type'] === 'node'), 'path'));
   }
 
   /**
@@ -190,6 +233,7 @@ final class RevalidatorTest extends KernelTestBase {
       $this->container->get('config.factory'),
       new Client(['handler' => $stack]),
       $logger,
+      $this->container->get('request_stack'),
     );
     $revalidator->queue($this->page('One'));
     $revalidator->destruct();

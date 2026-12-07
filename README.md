@@ -79,14 +79,21 @@ Next.js is in `examples/nextjs`.
 
    Never load it outside preview/edit mode. It is served with `max-age=300` and
    an ETag. Web servers that serve `*.js` as static files (some nginx
-   configurations) must pass this path to Drupal.
+   configurations) must pass this path to Drupal. Sites that redirect
+   anonymous requests to `/user/login` must exempt it: the frontend loads
+   client.js cross-site, without the session cookie, so the redirect blocks it
+   and the browser only reports a CORB or MIME type error.
 3. **Headers on the preview route.** `Content-Security-Policy: frame-ancestors
    <drupal-origin>` and `Referrer-Policy: no-referrer`. No analytics or tag
    manager on that route: the URL carries the preview token.
 4. **Revalidate endpoint.** Drupal POSTs to internal URL + revalidate path with
    header `X-HFE-Revalidate-Secret` and body
-   `{"entities":[{"type":"node","uuid":"…","langcode":"en"}]}` after a request
-   that changed entities. Check the secret and refresh your cache.
+   `{"entities":[{"type":"node","uuid":"…","langcode":"nl","path":"/nl/about"}]}`
+   after a request that changed entities. Check the secret and refresh your
+   cache. `path` is the canonical path of that translation, for entity types
+   that have one, without host (with language domains, `langcode` tells the
+   domain); on delete it is the path the entity had. After an alias change
+   only the new path is sent.
 
 ### The `data-hfe` attribute
 
@@ -144,7 +151,8 @@ toolbar. Escape closes the sidebar; it asks before discarding unsaved changes.
 
 - **Overlay does not appear:** the frontend must load client.js only with
   `edit=1`; check the browser console, that client.js is not blocked (static
-  `*.js` rule) and that the page is shown in the Drupal iframe.
+  `*.js` rule, or a login redirect for anonymous requests) and that the page is
+  shown in the Drupal iframe.
 - **Iframe stays blank:** the frontend must send `frame-ancestors` with the Drupal origin.
 - **403 on content:** the token only works on the GraphQL and JSON:API endpoints and expires after 10 minutes.
 - **Changes do not show:** run the status report; check the secret and internal URL, and that the endpoint answers 2xx.

@@ -17,7 +17,7 @@ final class RevalidateHooks {
   ) {}
 
   /**
-   * Implements hook_entity_insert(), hook_entity_update() and hook_entity_delete().
+   * Implements hook_entity_insert(), hook_entity_update() and hook_entity_predelete().
    */
   public function revalidate(EntityInterface $entity): void {
     $this->revalidator->queue($entity);

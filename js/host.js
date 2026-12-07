@@ -67,6 +67,9 @@
   let live = false;
   // Whether the sidebar form changed since it loaded.
   let dirty = false;
+  // Whether the sidebar is loading another page: until it loads, a live
+  // preview from the page it replaces is stale.
+  let replacing = false;
   let csrfToken = null;
 
   /**
@@ -183,7 +186,19 @@
   const editorTitle = () => document.querySelector('.hfe-editor__title');
 
   /**
+   * Shows the saved page again when the preview shows discarded changes.
+   */
+  const restore = () => {
+    if (live) {
+      live = false;
+      show(settings().path);
+    }
+  };
+
+  /**
    * Opens a page in the sidebar.
+   *
+   * The page it replaces is discarded, so the preview shows the saved page.
    *
    * @param {string} url
    *   The URL of a sidebar page.
@@ -198,9 +213,11 @@
     if (editorTitle()) {
       editorTitle().textContent = title;
     }
+    replacing = true;
     frame.src = url;
     editor().hidden = false;
     frame.focus();
+    restore();
   };
 
   /**
@@ -211,13 +228,11 @@
       return;
     }
     editor().hidden = true;
+    replacing = true;
     editorFrame().src = 'about:blank';
     dirty = false;
     preview().focus();
-    if (live) {
-      live = false;
-      show(settings().path);
-    }
+    restore();
   };
 
   const onEscape = (event) => {
@@ -257,6 +272,7 @@
     ) {
       if (
         data.type === 'hfe:live' &&
+        !replacing &&
         typeof data.path === 'string' &&
         LIVE.test(data.path)
       ) {
@@ -410,6 +426,7 @@
           .addEventListener('click', close);
         document.addEventListener('keydown', onEscape);
         frame.addEventListener('load', () => {
+          replacing = false;
           const doc = frame.contentDocument;
           // A form shown again with errors (a failed save) still holds the
           // unsaved changes.

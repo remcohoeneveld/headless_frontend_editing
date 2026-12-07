@@ -193,6 +193,32 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that opening another sidebar page after a live preview restores it.
+   *
+   * A live preview the replaced page sends before the new one loads is stale.
+   */
+  public function testOpenAnotherPageRestoresSavedPath(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Unsaved title');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
+    $live = $this->previewParam('path');
+
+    // Counts the token requests: each one shows a path in the preview.
+    $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { if (url === drupalSettings.headlessFrontendEditing.tokenUrl) window.hfeTokens++; return fetch(url, ...rest); };");
+    // The message is built in the old page's realm, so its source is the
+    // sidebar, like a live preview response that arrives late.
+    $this->getSession()->executeScript("window.hfeConfirms = 0; window.confirm = () => { window.hfeConfirms++; return true; }; const old = document.querySelector('.hfe-editor__frame').contentWindow; document.querySelector('.hfe-tool--primary').click(); old.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
+    $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeConfirms'));
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Original'"));
+    // Only the saved page was shown, not the stale live preview.
+    $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeTokens'));
+    $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
+  }
+
+  /**
    * Tests that a click on an internal link in the preview moves the host.
    */
   public function testLinkClickNavigatesHost(): void {

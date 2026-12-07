@@ -16,6 +16,7 @@ use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -234,7 +235,7 @@ final class PreviewTokenAuthTest extends KernelTestBase {
     $this->assertSame(0, $this->countRows($bin));
 
     // Without the token the same query is cached, so the check above holds.
-    user_role_grant_permissions('anonymous', ['execute preview arbitrary graphql requests']);
+    Role::load('anonymous')->grantPermission('execute preview arbitrary graphql requests')->save();
     $this->request('POST', '/graphql', NULL, $body, 'application/json');
     $this->assertGreaterThan(0, $this->countRows($bin));
   }

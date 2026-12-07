@@ -8,6 +8,7 @@ use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\node\Traits\NodeCreationTrait;
+use Drupal\user\Entity\Role;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -82,7 +83,7 @@ final class ViewTabTest extends BrowserTestBase {
    * Anonymous visitors get the live URL.
    */
   public function testAnonymousGetsLiveUrl(): void {
-    user_role_grant_permissions('anonymous', ['access content']);
+    Role::load('anonymous')->grantPermission('access content')->save();
     $this->drupalGet('node/1');
     $this->assertSame('https://front.example/node/1', $this->iframeSrc());
     $this->assertSession()->elementNotExists('css', '.hfe-editor');

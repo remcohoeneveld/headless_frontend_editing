@@ -7,7 +7,9 @@ include:
       - '/includes/include.drupalci.workflows.yml'
 
 variables:
-  OPT_IN_TEST_PREVIOUS_MINOR: 1
+  # Previous minor is 11.3, below core_version_requirement ^11.4; turn on again
+  # once 11.5 is the current minor.
+  OPT_IN_TEST_PREVIOUS_MINOR: 0
   OPT_IN_TEST_NEXT_MINOR: 1
   OPT_IN_TEST_NEXT_MAJOR: 1
   # Lets the next major jobs install modules that don't declare Drupal 12 yet.

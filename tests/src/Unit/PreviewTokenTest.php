@@ -29,9 +29,9 @@ class PreviewTokenTest extends UnitTestCase {
    */
   protected function token(): PreviewToken {
     new Settings(['hash_salt' => 'salt']);
-    $key = $this->createMock(PrivateKey::class);
+    $key = $this->createStub(PrivateKey::class);
     $key->method('get')->willReturn('private-key');
-    $time = $this->createMock(TimeInterface::class);
+    $time = $this->createStub(TimeInterface::class);
     $time->method('getRequestTime')->willReturnCallback(fn () => $this->now);
     return new PreviewToken($key, $time);
   }
@@ -40,7 +40,7 @@ class PreviewTokenTest extends UnitTestCase {
    * Builds an account with the given uid.
    */
   protected function account(int $uid): AccountInterface {
-    $account = $this->createMock(AccountInterface::class);
+    $account = $this->createStub(AccountInterface::class);
     $account->method('id')->willReturn($uid);
     return $account;
   }

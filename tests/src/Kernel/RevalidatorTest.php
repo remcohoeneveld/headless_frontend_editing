@@ -278,7 +278,7 @@ final class RevalidatorTest extends KernelTestBase {
    * A path that cannot be built is logged and left out, the entity is sent.
    */
   public function testPathFailureLogged(): void {
-    $entity = $this->createMock(EntityInterface::class);
+    $entity = $this->createStub(EntityInterface::class);
     $entity->method('getEntityTypeId')->willReturn('node');
     $entity->method('getEntityType')->willReturn($this->container->get('entity_type.manager')->getDefinition('node'));
     $entity->method('uuid')->willReturn('0b1f6a3e-0000-4000-8000-000000000000');

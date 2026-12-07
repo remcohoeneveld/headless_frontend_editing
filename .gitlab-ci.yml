@@ -12,3 +12,5 @@ variables:
   OPT_IN_TEST_NEXT_MAJOR: 1
   # Lets the next major jobs install modules that don't declare Drupal 12 yet.
   _LENIENT_ALLOW_LIST: graphql,typed_data,paragraphs,entity_reference_revisions
+  # Core 11.5+ fails a test on any deprecation not in an ignore file.
+  DRUPAL_DEPRECATION_FILTER_CONFIG: '{"projectIgnoreFile":"$CI_PROJECT_DIR/.deprecation-ignore.txt"}'

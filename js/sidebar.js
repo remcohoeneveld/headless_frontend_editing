@@ -12,7 +12,10 @@
  *   The once() helper.
  */
 (($, Drupal, once) => {
-  const DELAY = 600;
+  const DELAY = 400;
+  // While the previous live preview request still runs, core drops a new
+  // trigger, so the last change would never reach the preview.
+  const RETRY = 100;
 
   /**
    * Posts a protocol message to the host page, which is same-origin.
@@ -29,17 +32,35 @@
       once('hfe-live', 'form.hfe-form', context).forEach((form) => {
         const button = form.querySelector('.hfe-live');
         let timer;
+        // The target of the last input or change event.
+        let typed;
+        const live = () => {
+          const ajax = Drupal.ajax.instances.find(
+            (instance) => instance?.element === button,
+          );
+          if (ajax?.ajaxing) {
+            timer = setTimeout(live, RETRY);
+            return;
+          }
+          $(button).trigger('hfe:live');
+        };
         const schedule = (event) => {
           if (event.target === button) {
             return;
           }
+          if (event.type !== 'formUpdated') {
+            typed = event.target;
+          } else if (event.target === typed) {
+            // Core repeats the last input or change 300 ms later: waiting
+            // for that copy would only delay the preview.
+            return;
+          }
           clearTimeout(timer);
-          timer = setTimeout(() => $(button).trigger('hfe:live'), DELAY);
+          timer = setTimeout(live, DELAY);
         };
-        form.addEventListener('input', schedule);
-        form.addEventListener('change', schedule);
-        // CKEditor 5 only reports changes through this jQuery event.
-        $(form).on('formUpdated', schedule);
+        // jQuery also catches changes that scripts trigger through jQuery.
+        // CKEditor 5 only reports changes through formUpdated.
+        $(form).on('input change formUpdated', schedule);
       });
       once('hfe-saved', '.hfe-saved', context).forEach((saved) => {
         notify({

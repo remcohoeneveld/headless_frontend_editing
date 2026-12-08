@@ -205,6 +205,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->getSession()->switchToIFrame();
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
     $live = $this->previewParam('path');
+    // The heading shows before the deferred client.js runs. A page that does
+    // not listen yet misses hfe:show, and is rightly sent its path again.
+    $this->assertTrue($this->getSession()->wait(10000, "!!document.querySelector('.hfe-preview').contentDocument.querySelector('[data-hfe-overlay]')"));
 
     // Counts the token requests: each one shows a path in the preview.
     $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { if (url === drupalSettings.headlessFrontendEditing.tokenUrl) window.hfeTokens++; return fetch(url, ...rest); };");

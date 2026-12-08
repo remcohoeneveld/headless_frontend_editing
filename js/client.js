@@ -127,6 +127,8 @@
   let described = false;
   // Set when hfe:show reloads this page: the path it would report is stale.
   let leaving = false;
+  // Tells Drupal which page reports: one it heard from before listens already.
+  const PAGE = Math.random().toString(36).slice(2);
   // Retry delays for hfe:ready until Drupal first answers: the host page may
   // not be listening yet when this frame starts.
   const RETRIES = [500, 1000, 2000, 4000, 8000];
@@ -197,6 +199,7 @@
       }),
       // Lets Drupal show a path again that this page loaded too late for.
       path: new URL(window.location.href).searchParams.get('path'),
+      page: PAGE,
     });
   };
 

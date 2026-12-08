@@ -211,6 +211,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     // The preview page changes as hfe:show starts its reload, so client.js
     // reports it again before the next page arrives, like a retry would.
     $this->getSession()->executeScript("const w = document.querySelector('.hfe-preview').contentWindow; w.addEventListener('hfe:show', () => { const span = w.document.createElement('span'); span.setAttribute('data-hfe', 'node:0b1f6a3e-0000-4000-8000-000000000001'); w.document.body.append(span); });");
+    // It also changes just before hfe:show reaches it, so its report is still
+    // on the way to Drupal when the page starts its reload.
+    $this->getSession()->executeScript("const w = document.querySelector('.hfe-preview').contentWindow; const post = w.postMessage; w.postMessage = function (message, ...rest) { if (message?.type === 'hfe:show') { const span = w.document.createElement('span'); span.setAttribute('data-hfe', 'node:0b1f6a3e-0000-4000-8000-000000000002'); w.document.body.append(span); } return post.call(this, message, ...rest); };");
     // The message is built in the old page's realm, so its source is the
     // sidebar, like a live preview response that arrives late.
     $this->getSession()->executeScript("window.hfeConfirms = 0; window.confirm = () => { window.hfeConfirms++; return true; }; const old = document.querySelector('.hfe-editor__frame').contentWindow; document.querySelector('.hfe-tool--primary').click(); old.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
@@ -241,8 +244,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->getSession()->executeScript('window.confirm = () => true;');
     $this->getSession()->getPage()->pressButton('Close');
     $this->assertTrue($this->getSession()->wait(10000, 'window.hfeMissed === true'));
-    // client.js starts late and reports the path its page was loaded with.
-    $this->getSession()->executeScript("document.querySelector('.hfe-preview').contentWindow.Function(\"parent.postMessage({v: 1, type: 'hfe:ready', targets: [], path: '$live'}, '*')\")();");
+    // client.js starts late, on a page Drupal has not heard from, and reports
+    // the path its page was loaded with.
+    $this->getSession()->executeScript("document.querySelector('.hfe-preview').contentWindow.Function(\"parent.postMessage({v: 1, type: 'hfe:ready', targets: [], path: '$live', page: 'late'}, '*')\")();");
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Original'"));
     $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
   }

@@ -76,6 +76,8 @@
   let shown = null;
   // Whether that path was sent again already.
   let resent = false;
+  // The page that reported last, by the id client.js sends in hfe:ready.
+  let reporter = null;
   let csrfToken = null;
 
   /**
@@ -162,15 +164,25 @@
    * Shows the path sent last again when a frontend page reports another one.
    *
    * A page that loads before client.js listens misses hfe:show. Sent again
-   * once, so a frontend that rewrites paths cannot loop.
+   * once, so a frontend that rewrites paths cannot loop. A page that reported
+   * before listens already: its report crossed hfe:show, which it gets next.
    *
    * @param {*} path
    *   The path the frontend page reports in hfe:ready.
+   * @param {*} page
+   *   The id of the page that reports, if the client sends one.
    */
-  const reshow = (path) => {
+  const reshow = (path, page) => {
+    const known = typeof page === 'string' && page === reporter;
+    reporter = typeof page === 'string' ? page : null;
     if (path === shown) {
       shown = null;
-    } else if (shown !== null && typeof path === 'string' && !resent) {
+    } else if (
+      shown !== null &&
+      typeof path === 'string' &&
+      !resent &&
+      !known
+    ) {
       show(shown);
       resent = true;
     }
@@ -294,7 +306,7 @@
       const { actions } = hfe;
       if (data.type === 'hfe:ready' && Array.isArray(data.targets)) {
         describe(data.targets);
-        reshow(data.path);
+        reshow(data.path, data.page);
       } else if (
         data.type === 'hfe:action' &&
         typeof data.target === 'string' &&

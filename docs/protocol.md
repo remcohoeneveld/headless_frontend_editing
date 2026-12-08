@@ -6,7 +6,7 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 
 | Direction | Type | Payload |
 |---|---|---|
-| frontend to Drupal | `hfe:ready` | `{targets: [{id, lang}], path}`; `path` is the page's `path` query parameter, or `null` |
+| frontend to Drupal | `hfe:ready` | `{targets: [{id, lang}], path, page}`; `path` is the page's `path` query parameter, or `null`; `page` is a random id, one per page load |
 | frontend to Drupal | `hfe:action` | `{target, lang, action}`; action is `edit`, `up`, `down`, `delete`, `add-before`, `add-after` or `duplicate` |
 | frontend to Drupal | `hfe:navigate` | `{path}`, a same-origin path (parsed with `URL`, not matched) |
 | Drupal to frontend | `hfe:describe` | `{targets: [{id, lang, label, actions: [{id, label, disabled}]}]}` |
@@ -17,8 +17,10 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 `client.js` sends `hfe:ready` once targets exist and again when new ones appear
 (it observes DOM mutations). A page that loads before `client.js` listens
 misses `hfe:show`: when `hfe:ready` reports another path than the one Drupal
-sent last, Drupal sends that one again, once. A page that reloads for
-`hfe:show` sends no more `hfe:ready`: the path it would report is stale. Labels
+sent last, Drupal sends that one again, once, unless the same `page` reported
+before: that page listens already, and its report crossed `hfe:show`. A page
+that reloads for `hfe:show` sends no more `hfe:ready`: the path it would report
+is stale. Labels
 and actions in `hfe:describe` come from Drupal, already translated and filtered
 by access. `hfe:navigate` keeps the host's route in sync when a visitor follows
 an internal link.

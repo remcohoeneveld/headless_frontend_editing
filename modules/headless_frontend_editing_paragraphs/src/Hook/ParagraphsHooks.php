@@ -144,8 +144,8 @@ final class ParagraphsHooks {
   /**
    * Implements hook_headless_frontend_editing_target_alter().
    *
-   * Adds moving, adding and deleting sections to paragraph targets. The page
-   * layout (SectionOrderForm) reorders them all at once.
+   * Adds moving, adding, duplicating and deleting sections to paragraph
+   * targets. The page layout (SectionOrderForm) reorders them all at once.
    *
    * @param array<string, mixed> $description
    *   The target description.
@@ -169,12 +169,13 @@ final class ParagraphsHooks {
     $items = $this->tree->items($paragraph);
     $count = count($items);
     $delta = $this->tree->delta($items, $paragraph);
-    $full = !$this->tree->allowedTypes($paragraph);
+    $types = $this->tree->allowedTypes($paragraph);
     foreach ([
       'up' => [$this->t('Move up'), $delta === 0],
       'down' => [$this->t('Move down'), $delta === $count - 1],
-      'add-before' => [$this->t('Add section above'), $full],
-      'add-after' => [$this->t('Add section below'), $full],
+      'add-before' => [$this->t('Add section above'), !$types],
+      'add-after' => [$this->t('Add section below'), !$types],
+      'duplicate' => [$this->t('Duplicate'), !isset($types[$paragraph->bundle()])],
       // Last: the one action that removes something.
       'delete' => [$this->t('Delete'), $count < 2 || !$paragraph->access('delete', $this->currentUser)],
     ] as $id => [$label, $disabled]) {

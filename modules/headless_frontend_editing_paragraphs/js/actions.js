@@ -1,6 +1,6 @@
 /**
  * @file
- * Section actions (move, add, delete) for paragraph targets.
+ * Section actions (move, add, duplicate, delete) for paragraph targets.
  */
 
 /**
@@ -41,40 +41,55 @@
     return response;
   };
 
-  ['up', 'down'].forEach((direction) => {
-    hfe.actions[direction] = (target) => {
-      const { root } = drupalSettings.headlessFrontendEditing || {};
-      const move = url(target, `move/${direction}`);
-      // Saved without a form to confirm: only right after a real click or key
-      // press, which a script in the preview cannot fake.
-      if (
-        !move ||
-        !root ||
-        navigator.userActivation?.isActive === false ||
-        !hfe.confirmDiscard()
-      ) {
-        return;
-      }
-      fetch(Drupal.url('session/token'))
-        .then(ok)
-        .then((response) => response.text())
-        .then((token) =>
-          fetch(`${move}?root=${encodeURIComponent(root)}`, {
-            method: 'POST',
-            headers: { 'X-CSRF-Token': token },
-          }),
-        )
-        .then(ok)
-        .then(() => {
-          hfe.flash(Drupal.t('Section moved.'));
-          window.location.reload();
-        })
-        .catch((error) => {
-          // eslint-disable-next-line no-console
-          console.warn('Headless frontend editing:', error);
-        });
-    };
-  });
+  /**
+   * Saves a section action at once, then reloads the preview.
+   *
+   * @param {string} target
+   *   The target id.
+   * @param {string} path
+   *   The route path after the section's uuid.
+   * @param {string} message
+   *   The confirmation to show after the reload.
+   */
+  const save = (target, path, message) => {
+    const { root } = drupalSettings.headlessFrontendEditing || {};
+    const action = url(target, path);
+    // Saved without a form to confirm: only right after a real click or key
+    // press, which a script in the preview cannot fake.
+    if (
+      !action ||
+      !root ||
+      navigator.userActivation?.isActive === false ||
+      !hfe.confirmDiscard()
+    ) {
+      return;
+    }
+    fetch(Drupal.url('session/token'))
+      .then(ok)
+      .then((response) => response.text())
+      .then((token) =>
+        fetch(`${action}?root=${encodeURIComponent(root)}`, {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': token },
+        }),
+      )
+      .then(ok)
+      .then(() => {
+        hfe.flash(message);
+        window.location.reload();
+      })
+      .catch((error) => {
+        // eslint-disable-next-line no-console
+        console.warn('Headless frontend editing:', error);
+      });
+  };
+
+  hfe.actions.up = (target) =>
+    save(target, 'move/up', Drupal.t('Section moved.'));
+  hfe.actions.down = (target) =>
+    save(target, 'move/down', Drupal.t('Section moved.'));
+  hfe.actions.duplicate = (target) =>
+    save(target, 'duplicate', Drupal.t('Section duplicated.'));
 
   Object.entries({
     delete: 'delete',

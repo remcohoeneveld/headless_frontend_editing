@@ -23,7 +23,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Adds and moves sections from the preview, and checks section route access.
+ * Adds, moves and duplicates sections from the preview, and checks access.
  */
 final class ParagraphController extends ControllerBase {
 
@@ -105,12 +105,22 @@ final class ParagraphController extends ControllerBase {
    * frontend could otherwise move sections of any page the editor may edit.
    */
   public function move(string $uuid, string $direction, Request $request): JsonResponse {
-    $paragraph = $this->load($uuid);
-    $root = $this->tree->root($paragraph);
-    if (!$root || $request->query->get('root') !== $root->getEntityTypeId() . ':' . $root->uuid()) {
-      throw new AccessDeniedHttpException('The section is not on the page being edited.');
-    }
+    $paragraph = $this->loadOnRoot($uuid, $request);
     return new JsonResponse(['moved' => $this->tree->move($paragraph, $direction)]);
+  }
+
+  /**
+   * Adds a copy of a section, nested sections included, right after it.
+   *
+   * Saves at once, like move(), so it needs ?root= too. The copy is a new
+   * section of the same type, so it needs the same access as adding one.
+   */
+  public function duplicate(string $uuid, Request $request): JsonResponse {
+    $paragraph = $this->loadOnRoot($uuid, $request);
+    if (!isset($this->tree->allowedTypes($paragraph)[$paragraph->bundle()])) {
+      throw new AccessDeniedHttpException('No more sections of this type can be added here.');
+    }
+    return new JsonResponse(['uuid' => $this->tree->duplicate($paragraph)->uuid()]);
   }
 
   /**
@@ -176,6 +186,18 @@ final class ParagraphController extends ControllerBase {
    */
   private function load(string $uuid): ParagraphInterface {
     return $this->tree->load($uuid) ?? throw new NotFoundHttpException();
+  }
+
+  /**
+   * Loads a section on the page the request names (?root=node:<uuid>).
+   */
+  private function loadOnRoot(string $uuid, Request $request): ParagraphInterface {
+    $paragraph = $this->load($uuid);
+    $root = $this->tree->root($paragraph);
+    if (!$root || $request->query->get('root') !== $root->getEntityTypeId() . ':' . $root->uuid()) {
+      throw new AccessDeniedHttpException('The section is not on the page being edited.');
+    }
+    return $paragraph;
   }
 
 }

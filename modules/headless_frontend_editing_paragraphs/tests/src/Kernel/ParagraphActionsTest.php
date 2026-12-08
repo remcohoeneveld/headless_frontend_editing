@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\headless_frontend_editing_paragraphs\Kernel;
 
 use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\headless_frontend_editing\Controller\ProtocolController;
 use Drupal\headless_frontend_editing_paragraphs\ParagraphTree;
 use Drupal\headless_frontend_editing_paragraphs_test\Hook\LockedFieldHooks;
@@ -97,7 +98,7 @@ final class ParagraphActionsTest extends KernelTestBase {
   public function testPositions(): void {
     [$first, $middle, $last] = $this->sections(3);
     $actions = $this->actions([$first, $middle, $last]);
-    $all = ['edit', 'up', 'down', 'add-before', 'add-after', 'delete'];
+    $all = ['edit', 'up', 'down', 'add-before', 'add-after', 'duplicate', 'delete'];
     $this->assertSame($all, array_keys($actions['paragraph:' . $first->uuid()]));
     $this->assertTrue($actions['paragraph:' . $first->uuid()]['up']);
     $this->assertFalse($actions['paragraph:' . $first->uuid()]['down']);
@@ -130,6 +131,70 @@ final class ParagraphActionsTest extends KernelTestBase {
     $this->assertTrue($actions['up']);
     $this->assertTrue($actions['down']);
     $this->assertFalse($actions['add-after']);
+    $this->assertFalse($actions['duplicate']);
+  }
+
+  /**
+   * Tests that a full section field offers no copy, nor a new section.
+   */
+  public function testDuplicateFull(): void {
+    FieldStorageConfig::loadByName('node', 'field_sections')->setCardinality(2)->save();
+    [$first] = $this->sections(2);
+    $actions = $this->actions([$first])['paragraph:' . $first->uuid()];
+    $this->assertTrue($actions['duplicate']);
+    $this->assertTrue($actions['add-after']);
+  }
+
+  /**
+   * Tests that a copy needs create access to the section's own type.
+   */
+  public function testDuplicateCreateAccess(): void {
+    $this->container->get('state')->set(ParagraphAccessHooks::NO_CREATE, 'text');
+    [$first] = $this->sections(2);
+    $actions = $this->actions([$first])['paragraph:' . $first->uuid()];
+    $this->assertTrue($actions['duplicate']);
+    // Other types can still be added.
+    $this->assertFalse($actions['add-after']);
+  }
+
+  /**
+   * Tests that a copy lands right after the section, with nested copies.
+   */
+  public function testDuplicate(): void {
+    $this->addParagraphsType('group');
+    $this->addParagraphsField('group', 'field_children', 'paragraph');
+    $child = Paragraph::create(['type' => 'text']);
+    $group = Paragraph::create(['type' => 'group', 'field_children' => [$child]]);
+    $last = Paragraph::create(['type' => 'text']);
+    $node = Node::create(['type' => 'page', 'title' => 'Page', 'field_sections' => [$group, $last]]);
+    $node->save();
+    $revision = (int) $node->getRevisionId();
+
+    $tree = $this->container->get(ParagraphTree::class);
+    $copy = $tree->duplicate($tree->load($group->uuid()));
+
+    $node = $this->container->get('entity_type.manager')->getStorage('node')->loadUnchanged($node->id());
+    $sections = $node->get('field_sections')->referencedEntities();
+    $this->assertSame([$group->uuid(), $copy->uuid(), $last->uuid()], array_map(fn ($p) => $p->uuid(), $sections));
+    $this->assertNotSame($group->uuid(), $copy->uuid());
+    // The nested section is a copy on the copy, so it can be edited there.
+    $nested = $sections[1]->get('field_children')->referencedEntities();
+    $this->assertCount(1, $nested);
+    $this->assertNotSame($child->uuid(), $nested[0]->uuid());
+    $this->assertSame($copy->id(), $tree->load($nested[0]->uuid())?->getParentEntity()->id());
+    $this->assertGreaterThan($revision, (int) $node->getRevisionId());
+    $this->assertSame('Duplicated group from the frontend preview.', $node->getRevisionLogMessage());
+  }
+
+  /**
+   * Tests that a copy has the section's language and translations.
+   */
+  public function testDuplicateTranslation(): void {
+    [$first] = $this->translatedSections();
+    $tree = $this->container->get(ParagraphTree::class);
+    $copy = Paragraph::load($tree->duplicate($tree->load($first->uuid()))->id());
+    $this->assertSame('nl', $copy->language()->getId());
+    $this->assertTrue($copy->hasTranslation('en'));
   }
 
   /**
@@ -178,6 +243,20 @@ final class ParagraphActionsTest extends KernelTestBase {
    * Tests that a translation of an untranslatable section field only edits.
    */
   public function testTranslationOnlyEdit(): void {
+    [$first] = $this->translatedSections();
+    $this->assertSame(['edit'], array_keys($this->actions([$first], 'en')['paragraph:' . $first->uuid()]));
+    $this->assertContains('delete', array_keys($this->actions([$first], 'nl')['paragraph:' . $first->uuid()]));
+  }
+
+  /**
+   * Creates a Dutch page with two sections, all translated to English.
+   *
+   * The section field is not translatable, as Paragraphs recommends.
+   *
+   * @return \Drupal\paragraphs\ParagraphInterface[]
+   *   The sections.
+   */
+  private function translatedSections(): array {
     ConfigurableLanguage::createFromLangcode('nl')->save();
     $manager = $this->container->get('content_translation.manager');
     $manager->setEnabled('node', 'page', TRUE);
@@ -194,9 +273,7 @@ final class ParagraphActionsTest extends KernelTestBase {
     foreach ([$first, $second] as $paragraph) {
       Paragraph::load($paragraph->id())->addTranslation('en')->save();
     }
-
-    $this->assertSame(['edit'], array_keys($this->actions([$first], 'en')['paragraph:' . $first->uuid()]));
-    $this->assertContains('delete', array_keys($this->actions([$first], 'nl')['paragraph:' . $first->uuid()]));
+    return [$first, $second];
   }
 
   /**

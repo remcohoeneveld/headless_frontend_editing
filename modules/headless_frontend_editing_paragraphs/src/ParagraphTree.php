@@ -220,6 +220,22 @@ final class ParagraphTree {
   }
 
   /**
+   * Inserts a copy of a paragraph right after it and saves the root.
+   *
+   * The copy has the paragraph's language and translations, and copies of its
+   * nested paragraphs (Paragraph::createDuplicate()).
+   *
+   * @return \Drupal\paragraphs\ParagraphInterface
+   *   The copy.
+   */
+  public function duplicate(ParagraphInterface $paragraph): ParagraphInterface {
+    $copy = $paragraph->createDuplicate();
+    $root = $this->attach($copy, [$paragraph, 'after']) ?? throw new \LogicException('The paragraph is not referenced by its parent field.');
+    $this->saveRoot($root, (string) $this->t('Duplicated @section from the frontend preview.', ['@section' => $paragraph->getParagraphType()->label()]));
+    return $copy;
+  }
+
+  /**
    * Returns the section fields of an entity whose order an account may change.
    *
    * Those are the paragraph reference fields with edit access. An

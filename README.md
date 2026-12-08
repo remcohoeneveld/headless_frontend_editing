@@ -18,9 +18,12 @@ overlay client, the forms and the access checks.
   modules add their own with `hook_headless_frontend_editing_tools_alter()`.
 - On-demand revalidation of the frontend after content changes.
 
-Submodule `headless_frontend_editing_paragraphs` adds and deletes Paragraphs
-sections, and adds a "Page layout" view to reorder them by dragging; the
-preview shows each new order before it is saved.
+Submodule `headless_frontend_editing_paragraphs` adds, moves, duplicates and
+deletes Paragraphs sections from the preview toolbar, and adds a "Page layout"
+view to reorder them by dragging; the preview shows each new order before it
+is saved. A duplicate is a copy of the section, nested sections included,
+right after it; like adding, it needs room in the field and create access to
+the section's type.
 
 ## Requirements
 

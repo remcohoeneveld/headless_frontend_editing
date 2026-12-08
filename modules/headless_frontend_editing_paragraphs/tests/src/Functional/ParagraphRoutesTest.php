@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\headless_frontend_editing_paragraphs\Functional;
 
 use Drupal\Core\Url;
+use Drupal\field\Entity\FieldStorageConfig;
 use GuzzleHttp\RequestOptions;
 use Drupal\headless_frontend_editing_paragraphs_test\Hook\LockedFieldHooks;
 use Drupal\headless_frontend_editing_paragraphs_test\Hook\LockedTargetHooks;
@@ -18,7 +19,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests adding, reordering and deleting sections over HTTP.
+ * Tests adding, reordering, duplicating and deleting sections over HTTP.
  */
 #[Group('headless_frontend_editing')]
 #[RunTestsInSeparateProcesses]
@@ -104,18 +105,27 @@ final class ParagraphRoutesTest extends BrowserTestBase {
   }
 
   /**
-   * POSTs a move, with or without a CSRF token, for the page being edited.
+   * POSTs a move of the first section, see post().
+   */
+  private function move(string $direction, bool $token, ?string $root = NULL): int {
+    return $this->post('move', ['direction' => $direction], $token, $root);
+  }
+
+  /**
+   * POSTs a section action on the first section, for the page being edited.
    *
-   * @param string $direction
-   *   Up or down.
+   * @param string $action
+   *   The route name after the module name: move or duplicate.
+   * @param array<string, string> $parameters
+   *   The route parameters besides the uuid.
    * @param bool $token
    *   Whether to send the CSRF token.
    * @param string|null $root
-   *   The page the move names; NULL for the section's own page.
+   *   The page the request names; NULL for the section's own page.
    */
-  private function move(string $direction, bool $token, ?string $root = NULL): int {
-    $parameters = ['uuid' => $this->first->uuid(), 'direction' => $direction];
-    $url = Url::fromRoute('headless_frontend_editing_paragraphs.move', $parameters, [
+  private function post(string $action, array $parameters, bool $token, ?string $root = NULL): int {
+    $parameters['uuid'] = $this->first->uuid();
+    $url = Url::fromRoute("headless_frontend_editing_paragraphs.$action", $parameters, [
       'query' => ['root' => $root ?? 'node:' . $this->node->uuid()],
     ])->setAbsolute()->toString();
     $headers = [];
@@ -148,6 +158,36 @@ final class ParagraphRoutesTest extends BrowserTestBase {
     $node = $this->reload();
     $this->assertGreaterThan($revision, (int) $node->getRevisionId());
     $this->assertSame('Moved text from the frontend preview.', $node->getRevisionLogMessage());
+  }
+
+  /**
+   * Tests that duplicating needs the CSRF header and adds a copy after.
+   */
+  public function testDuplicate(): void {
+    $this->login();
+    $revision = (int) $this->node->getRevisionId();
+    $this->assertSame(403, $this->post('duplicate', [], FALSE));
+    $this->assertSame(403, $this->post('duplicate', [], TRUE, 'node:' . $this->container->get('uuid')->generate()));
+    $this->assertSame(['First', 'Second'], $this->texts());
+    $this->assertSame(200, $this->post('duplicate', [], TRUE));
+    $this->assertSame(['First', 'First', 'Second'], $this->texts());
+    $node = $this->reload();
+    $this->assertNotSame($this->first->uuid(), $node->get('field_sections')->referencedEntities()[1]->uuid());
+    $this->assertGreaterThan($revision, (int) $node->getRevisionId());
+    $this->assertSame('Duplicated text from the frontend preview.', $node->getRevisionLogMessage());
+  }
+
+  /**
+   * Tests that duplicating needs room in the field and create access.
+   */
+  public function testDuplicateRefused(): void {
+    $this->login();
+    \Drupal::state()->set(ParagraphAccessHooks::NO_CREATE, 'text');
+    $this->assertSame(403, $this->post('duplicate', [], TRUE));
+    \Drupal::state()->delete(ParagraphAccessHooks::NO_CREATE);
+    FieldStorageConfig::loadByName('node', 'field_sections')->setCardinality(2)->save();
+    $this->assertSame(403, $this->post('duplicate', [], TRUE));
+    $this->assertSame(['First', 'Second'], $this->texts());
   }
 
   /**
@@ -342,6 +382,7 @@ final class ParagraphRoutesTest extends BrowserTestBase {
       $this->assertSession()->statusCodeEquals(403);
     }
     $this->assertSame(403, $this->move('down', TRUE));
+    $this->assertSame(403, $this->post('duplicate', [], TRUE));
     $this->assertSame(['First', 'Second'], $this->texts());
   }
 
@@ -450,6 +491,7 @@ final class ParagraphRoutesTest extends BrowserTestBase {
       $this->assertSession()->statusCodeEquals(403);
     }
     $this->assertSame(403, $this->move('down', TRUE));
+    $this->assertSame(403, $this->post('duplicate', [], TRUE));
   }
 
 }

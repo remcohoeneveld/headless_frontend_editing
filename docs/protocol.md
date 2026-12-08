@@ -7,7 +7,7 @@ iframe and talks to `client.js` in it with `postMessage`. Every message has
 | Direction | Type | Payload |
 |---|---|---|
 | frontend to Drupal | `hfe:ready` | `{targets: [{id, lang}], path}`; `path` is the page's `path` query parameter, or `null` |
-| frontend to Drupal | `hfe:action` | `{target, lang, action}`; action is `edit`, `up`, `down`, `delete`, `add-before` or `add-after` |
+| frontend to Drupal | `hfe:action` | `{target, lang, action}`; action is `edit`, `up`, `down`, `delete`, `add-before`, `add-after` or `duplicate` |
 | frontend to Drupal | `hfe:navigate` | `{path}`, a same-origin path (parsed with `URL`, not matched) |
 | Drupal to frontend | `hfe:describe` | `{targets: [{id, lang, label, actions: [{id, label, disabled}]}]}` |
 | Drupal to frontend | `hfe:show` | `{path, token}` |
@@ -40,7 +40,7 @@ or an ancestor, else `<html lang>`.
 | `/headless-frontend-editing/token` | POST with `X-CSRF-Token`; fresh preview token for the signed-in editor |
 | `/headless-frontend-editing/edit/{langcode}/{target}` | the edit form in the sidebar |
 | `/headless-frontend-editing/saved` | shown after saving |
-| `/headless-frontend-editing/paragraph/{uuid}/…` | submodule: add, delete |
+| `/headless-frontend-editing/paragraph/{uuid}/…` | submodule: add, delete; move and duplicate are POST with `X-CSRF-Token` and `?root=` (the page being edited), and save at once |
 | `/headless-frontend-editing/sections/{langcode}/{target}` | submodule: page layout, reorders the sections of an entity target |
 
 ## Soft navigation

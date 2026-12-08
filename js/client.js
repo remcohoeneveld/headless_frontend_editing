@@ -96,6 +96,7 @@
     down: 'M12 5v14M6 13l6 6 6-6',
     'add-before': 'M5 20h14M12 4v10M7 9h10',
     'add-after': 'M5 4h14M12 10v10M7 15h10',
+    duplicate: 'M9 9h11v11H9zM6 15H4V4h11v2',
     delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   };
 

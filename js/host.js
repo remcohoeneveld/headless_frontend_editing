@@ -148,7 +148,9 @@
       .then(ok)
       .then((response) => response.json())
       .then(({ token }) => {
-        if (call === shows) {
+        // A form sent meanwhile left the page this live preview shows, and a
+        // save removes it.
+        if (call === shows && !(replacing && LIVE.test(path))) {
           shown = path;
           toFrontend({ type: 'hfe:show', path, token });
         }
@@ -482,6 +484,13 @@
           doc.addEventListener('keydown', onEscape);
           doc.addEventListener('input', changed);
           doc.addEventListener('change', changed);
+          // A sent form loads another page too. Listened to on the document,
+          // after core's handler that stops a second identical submit.
+          doc.addEventListener('submit', (event) => {
+            if (!event.defaultPrevented) {
+              replacing = true;
+            }
+          });
           // CKEditor 5 only reports changes through this jQuery event.
           frame.contentWindow.jQuery?.(doc).on('formUpdated', changed);
         });

@@ -276,6 +276,36 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that a live preview is not shown once the sidebar form is sent.
+   *
+   * A save removes the live preview: shown after it, the preview is a 404.
+   */
+  public function testSubmitDropsLivePreview(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Unsaved title');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
+    $live = $this->previewParam('path');
+
+    // Counts the token requests and holds back the first until released.
+    $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { const response = fetch(url, ...rest); if (url !== drupalSettings.headlessFrontendEditing.tokenUrl || ++window.hfeTokens > 1) return response; return response.then((r) => new Promise((resolve) => { window.hfeRelease = () => resolve(r); })); };");
+    $this->getSession()->executeScript("window.hfeShows = 0; const w = document.querySelector('.hfe-preview').contentWindow; const post = w.postMessage; w.postMessage = function (message, ...rest) { if (message?.type === 'hfe:show') window.hfeShows++; return post.call(this, message, ...rest); };");
+    $sidebar = "document.querySelector('.hfe-editor__frame').contentWindow";
+    $this->getSession()->executeScript("$sidebar.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
+    $this->assertTrue($this->getSession()->wait(5000, "typeof window.hfeRelease === 'function'"));
+    // The form is sent while the live preview's token loads. Only the event:
+    // a real save would reload the page before the test could look.
+    $this->getSession()->executeScript("const w = $sidebar; w.document.querySelector('form.hfe-form').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true})); window.hfeRelease();");
+    // A live preview response that arrives after the submit.
+    $this->getSession()->executeScript("$sidebar.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
+    $this->assertFalse($this->getSession()->wait(2000, 'window.hfeShows > 0 || window.hfeTokens > 1'));
+    $this->assertSame(0, $this->getSession()->evaluateScript('window.hfeShows'));
+    $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeTokens'));
+  }
+
+  /**
    * Tests that a click on an internal link in the preview moves the host.
    */
   public function testLinkClickNavigatesHost(): void {

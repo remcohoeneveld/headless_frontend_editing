@@ -178,6 +178,25 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that one change sends one live preview.
+   *
+   * Core repeats the last input as formUpdated 300 ms later, after the live
+   * preview's wait: that copy must not send a second one.
+   */
+  public function testOneLivePreviewPerChange(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->getSession()->switchToIFrame();
+    $this->getSession()->executeScript("window.hfeLive = 0; window.addEventListener('message', (event) => { if (event.data?.type === 'hfe:live') window.hfeLive++; });");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Live title');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Live title'"));
+    $this->assertFalse($this->getSession()->wait(1500, 'window.hfeLive > 1'));
+    $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeLive'));
+  }
+
+  /**
    * Tests that a save loads the host page again when its dock cannot load.
    */
   public function testSaveReloadsWithoutDock(): void {

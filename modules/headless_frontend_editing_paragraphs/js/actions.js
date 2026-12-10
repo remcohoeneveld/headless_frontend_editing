@@ -49,7 +49,7 @@
    * @param {string} path
    *   The route path after the section's uuid.
    * @param {string} message
-   *   The confirmation to show after the reload.
+   *   The confirmation to show.
    */
   const save = (target, path, message) => {
     const { root } = drupalSettings.headlessFrontendEditing || {};
@@ -74,10 +74,7 @@
         }),
       )
       .then(ok)
-      .then(() => {
-        hfe.flash(message);
-        window.location.reload();
-      })
+      .then(() => hfe.saved(message))
       .catch((error) => {
         // eslint-disable-next-line no-console
         console.warn('Headless frontend editing:', error);

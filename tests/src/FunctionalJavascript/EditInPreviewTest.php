@@ -159,12 +159,37 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeTokens'));
     $this->assertNotSame($live_token, $this->previewParam('token'));
 
-    $this->getSession()->executeScript('window.hfeBeforeReload = true;');
+    // A save shows the saved page in the preview, and fetches the dock anew,
+    // without loading the host page again.
+    $this->getSession()->executeScript('window.hfeBeforeSave = true;');
     $this->enterFrame('hfe-editor__frame');
     $this->getSession()->getPage()->pressButton('Save');
     $this->getSession()->switchToIFrame();
-    $this->assertTrue($this->getSession()->wait(10000, "!window.hfeBeforeReload && document.querySelector('.hfe-preview')?.contentDocument?.querySelector('h1')?.textContent === 'Live title'"));
-    $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-panel__body strong')?.textContent === 'Live title' && new URL(document.querySelector('.hfe-preview').contentWindow.location.href).searchParams.get('path') === '/node/{$this->node->id()}' && document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Live title'"));
+    $this->assertTrue($this->getSession()->evaluateScript('window.hfeBeforeSave === true'));
+    $this->assertStringStartsWith('Live title', $this->getSession()->evaluateScript('document.title'));
+    $this->assertTrue($this->assertSession()->elementExists('css', '.hfe-editor')->hasAttribute('hidden'));
+    $this->assertTrue($this->getSession()->wait(5000, "document.querySelector('.hfe-toast')?.textContent.includes('Live title has been updated.')"));
+    // The new dock works.
+    $this->getSession()->executeScript('window.confirm = () => true;');
+    $this->getSession()->getPage()->pressButton('Edit page');
+    $this->assertFalse($this->assertSession()->elementExists('css', '.hfe-editor')->hasAttribute('hidden'));
+  }
+
+  /**
+   * Tests that a save loads the host page again when its dock cannot load.
+   */
+  public function testSaveReloadsWithoutDock(): void {
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    $this->getSession()->switchToIFrame();
+    $this->getSession()->executeScript("window.hfeBeforeSave = true; const fetch = window.fetch; window.fetch = (url, ...rest) => url === window.location.href ? Promise.reject(new Error('Offline')) : fetch(url, ...rest);");
+    $this->enterFrame('hfe-editor__frame');
+    $this->assertSession()->waitForField('title[0][value]')->setValue('Saved title');
+    $this->getSession()->getPage()->pressButton('Save');
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "!window.hfeBeforeSave && document.querySelector('.hfe-panel__body strong')?.textContent === 'Saved title'"));
+    $this->assertTrue($this->getSession()->wait(5000, "document.querySelector('.hfe-toast')?.textContent.includes('Saved title has been updated.')"));
     $this->assertTrue($this->assertSession()->elementExists('css', '.hfe-editor')->hasAttribute('hidden'));
   }
 

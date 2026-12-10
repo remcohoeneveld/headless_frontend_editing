@@ -12,7 +12,7 @@
  *   The once() helper.
  */
 (($, Drupal, once) => {
-  const DELAY = 400;
+  const DELAY = 250;
   // While the previous live preview request still runs, core drops a new
   // trigger, so the last change would never reach the preview.
   const RETRY = 100;
@@ -51,8 +51,8 @@
           if (event.type !== 'formUpdated') {
             typed = event.target;
           } else if (event.target === typed) {
-            // Core repeats the last input or change 300 ms later: waiting
-            // for that copy would only delay the preview.
+            // Core repeats the last input or change 300 ms later: that copy
+            // would delay the preview, or send it a second time.
             return;
           }
           clearTimeout(timer);

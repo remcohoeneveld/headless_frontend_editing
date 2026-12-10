@@ -142,9 +142,22 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertSession()->waitForField('title[0][value]')->setValue('Live title');
     $this->getSession()->switchToIFrame();
     $this->assertTrue($this->getSession()->wait(10000, "/^\\/node\\/preview\\//.test(new URL(document.querySelector('.hfe-preview').contentWindow.location.href).searchParams.get('path') || '')"));
-    $this->assertNotEmpty($this->previewParam('token'));
-    $this->assertNotSame($initial_token, $this->previewParam('token'));
+    $live_token = $this->previewParam('token');
+    $this->assertNotEmpty($live_token);
+    $this->assertNotSame($initial_token, $live_token);
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Live title'"));
+
+    // The next change reuses that token, without a request.
+    $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { if (url === drupalSettings.headlessFrontendEditing.tokenUrl) window.hfeTokens++; return fetch(url, ...rest); };");
+    $this->liveTitle('Live title 2');
+    $this->assertSame($live_token, $this->previewParam('token'));
+    $this->assertSame(0, $this->getSession()->evaluateScript('window.hfeTokens'));
+    // Six minutes on, less than half of its 10 minutes is left: the next
+    // change fetches a new one.
+    $this->getSession()->executeScript('const now = Date.now; Date.now = () => now() + 360000;');
+    $this->liveTitle('Live title');
+    $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeTokens'));
+    $this->assertNotSame($live_token, $this->previewParam('token'));
 
     $this->getSession()->executeScript('window.hfeBeforeReload = true;');
     $this->enterFrame('hfe-editor__frame');
@@ -153,6 +166,18 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertTrue($this->getSession()->wait(10000, "!window.hfeBeforeReload && document.querySelector('.hfe-preview')?.contentDocument?.querySelector('h1')?.textContent === 'Live title'"));
     $this->assertSame('/node/' . $this->node->id(), $this->previewParam('path'));
     $this->assertTrue($this->assertSession()->elementExists('css', '.hfe-editor')->hasAttribute('hidden'));
+  }
+
+  /**
+   * Types a title in the open sidebar and waits until the preview shows it.
+   *
+   * Leaves the session in the host page.
+   */
+  private function liveTitle(string $title): void {
+    $this->enterFrame('hfe-editor__frame');
+    $this->getSession()->getPage()->fillField('title[0][value]', $title);
+    $this->getSession()->switchToIFrame();
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === '$title'"));
   }
 
   /**
@@ -209,6 +234,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     // not listen yet misses hfe:show, and is rightly sent its path again.
     $this->assertTrue($this->getSession()->wait(10000, "!!document.querySelector('.hfe-preview').contentDocument.querySelector('[data-hfe-overlay]')"));
 
+    // Each look at the clock is an hour later, so every path shown fetches a
+    // token of its own.
+    $this->getSession()->executeScript('let now = Date.now(); Date.now = () => (now += 3600000);');
     // Counts the token requests: each one shows a path in the preview.
     $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { if (url === drupalSettings.headlessFrontendEditing.tokenUrl) window.hfeTokens++; return fetch(url, ...rest); };");
     // The preview page changes as hfe:show starts its reload, so client.js
@@ -268,6 +296,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
     $live = $this->previewParam('path');
 
+    // Each look at the clock is an hour later, so every path shown fetches a
+    // token of its own.
+    $this->getSession()->executeScript('let now = Date.now(); Date.now = () => (now += 3600000);');
     // Holds back the next token response, a live preview's, for 2 seconds.
     $this->getSession()->executeScript("const fetch = window.fetch; window.fetch = (url, ...rest) => { const response = fetch(url, ...rest); if (url !== drupalSettings.headlessFrontendEditing.tokenUrl || window.hfeHeld) return response; window.hfeHeld = true; return response.then((r) => new Promise((resolve) => setTimeout(() => { window.hfeReleased = true; resolve(r); }, 2000))); };");
     $this->getSession()->executeScript("document.querySelector('.hfe-editor__frame').contentWindow.Function(\"parent.postMessage({v: 1, type: 'hfe:live', path: '$live'}, location.origin)\")();");
@@ -295,6 +326,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
     $live = $this->previewParam('path');
 
+    // Each look at the clock is an hour later, so every path shown fetches a
+    // token of its own.
+    $this->getSession()->executeScript('let now = Date.now(); Date.now = () => (now += 3600000);');
     // Counts the token requests and holds back the first until released.
     $this->getSession()->executeScript("window.hfeTokens = 0; const fetch = window.fetch; window.fetch = (url, ...rest) => { const response = fetch(url, ...rest); if (url !== drupalSettings.headlessFrontendEditing.tokenUrl || ++window.hfeTokens > 1) return response; return response.then((r) => new Promise((resolve) => { window.hfeRelease = () => resolve(r); })); };");
     $this->getSession()->executeScript("window.hfeShows = 0; const w = document.querySelector('.hfe-preview').contentWindow; const post = w.postMessage; w.postMessage = function (message, ...rest) { if (message?.type === 'hfe:show') window.hfeShows++; return post.call(this, message, ...rest); };");

@@ -149,6 +149,27 @@
   margin: 0;
 }
 
+/* A button like the dock's tools. Positioned: Gin's tabs reach 24px below
+   their bar, over the link, and would take its clicks. */
+.hfe-panel__live {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  text-decoration: none;
+  color: #fff;
+  border-radius: 8px;
+  background: var(--hfe-dock);
+  font-weight: 500;
+  block-size: 2.25rem;
+  padding-inline: 0.875rem;
+}
+
+.hfe-panel__live:hover {
+  color: #fff;
+  background: #2c2f38;
+}
+
 /* Whole words: the theme's tabs may not shrink into hyphenated stubs. */
 .hfe-panel__body .tabs__link {
   white-space: nowrap;
@@ -157,6 +178,7 @@
 
 .hfe-panel__toggle:focus-visible,
 .hfe-tool:focus-visible,
+.hfe-panel__live:focus-visible,
 .hfe-editor__close:focus-visible {
   outline: 2px solid var(--hfe-focus);
   outline-offset: 2px;

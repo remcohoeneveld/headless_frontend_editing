@@ -248,6 +248,7 @@ final class PreviewController extends ControllerBase {
     ];
     if ($node->isPublished() && $node->isDefaultRevision() && $route_name !== 'entity.node.preview') {
       $body['live'] = Link::fromTextAndUrl($this->t('Open on website'), Url::fromUri($live_url))->toRenderable();
+      $body['live']['#attributes']['class'][] = 'hfe-panel__live';
     }
     $body['#attributes']['hidden'] = TRUE;
     $panel = [

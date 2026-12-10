@@ -73,7 +73,9 @@ final class ViewTabTest extends BrowserTestBase {
     // The dock: tools, then the menu toggle and its closed menu.
     $this->assertSession()->elementExists('css', '.hfe-panel > .hfe-panel__tools + .hfe-panel__toggle + .hfe-panel__body[hidden]');
     $this->assertSession()->elementExists('css', '.hfe-panel > .hfe-panel__tools > button.hfe-tool.hfe-tool--primary[type="button"][data-hfe-title="Edit page"][data-hfe-open="' . $edit . '"]');
-    $this->assertSession()->pageTextContains('Open on website');
+    // A button of its own, like the dock's tools, not a bare link.
+    $this->assertSession()->elementExists('css', '.hfe-panel__body > a.hfe-panel__live[href="https://front.example/node/1"]');
+    $this->assertSession()->elementTextEquals('css', '.hfe-panel__live', 'Open on website');
     $this->assertSession()->responseContains('"headlessFrontendEditing":{"frontendOrigin":"https:\/\/front.example"');
   }
 

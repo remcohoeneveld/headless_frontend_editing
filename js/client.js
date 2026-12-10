@@ -123,6 +123,10 @@
   /** Described targets, keyed by "id|lang". */
   const descriptions = new Map();
   let current = null;
+  // The target last given an action: the one being edited in the sidebar.
+  let edited = null;
+  // A target, its distance from the top of the view and the view's width.
+  let kept = null;
   let announced = '';
   let described = false;
   // Set when hfe:show reloads this page: the path it would report is stale.
@@ -132,7 +136,8 @@
   // Retry delays for hfe:ready until Drupal first answers: the host page may
   // not be listening yet when this frame starts.
   const RETRIES = [500, 1000, 2000, 4000, 8000];
-  // How long the pointer may cross another target on its way to the toolbar.
+  // How long the pointer may cross another target, or none, on its way to the
+  // toolbar.
   const SWITCH_DELAY = 300;
   // Actions that start a group of their own in the toolbar.
   const GROUPS = new Set(['up', 'add-before', 'delete']);
@@ -222,7 +227,45 @@
     shadow.append(style, outline, toolbar);
     document.body.append(host);
 
+    // Drupal's sidebar opening or closing resizes this frame, and the page
+    // reflows under a scroll offset the browser keeps: what was in view moves.
+    // Scroll anchoring would prevent that, but frontends often defeat it, so
+    // a target stays put: the one being edited when it starts in view, else
+    // the first that does, else the innermost across the top of the view.
+    const keep = () => {
+      // Taken at another width, it is for the resize event still to come: the
+      // page reflowed already, and moved what the pointer rests on.
+      if (kept && kept.width !== window.innerWidth) {
+        return;
+      }
+      const starts = (candidate) => {
+        const { top } = candidate.getBoundingClientRect();
+        return top >= 0 && top < window.innerHeight;
+      };
+      let element = edited?.isConnected && starts(edited) ? edited : null;
+      if (!element) {
+        const targets = [...document.querySelectorAll('[data-hfe]')];
+        element =
+          targets.find(starts) ||
+          targets
+            .filter((candidate) => {
+              const rect = candidate.getBoundingClientRect();
+              return rect.top < 0 && rect.bottom > 0;
+            })
+            .pop() ||
+          null;
+      }
+      kept = element
+        ? {
+            element,
+            top: element.getBoundingClientRect().top,
+            width: window.innerWidth,
+          }
+        : null;
+    };
+
     const place = () => {
+      keep();
       if (!current) {
         return;
       }
@@ -289,7 +332,15 @@
             button.textContent = action.label;
           }
           button.dataset.action = action.id;
-          button.addEventListener('click', () => {
+          button.addEventListener('click', (event) => {
+            // A pointer click leaves focus on the button, and focus keeps the
+            // toolbar on this target while the pointer moves on. Keyboard
+            // activation, which has no click count, keeps it.
+            if (event.detail) {
+              button.blur();
+            }
+            edited = element;
+            keep();
             if (action.id === 'up' || action.id === 'down') {
               try {
                 window.sessionStorage.setItem(MOVED_KEY, description.id);
@@ -354,15 +405,17 @@
       if (element === current) {
         return;
       }
-      // Only in the strip above the target, where its tab is: elsewhere the
-      // toolbar follows the pointer at once.
+      // Off all targets (a sticky header over the top of the section, say),
+      // or in the strip above the target where its tab is, the pointer may be
+      // on its way to the toolbar: elsewhere the toolbar follows it at once.
       const top = current && current.getBoundingClientRect().top;
       if (
         current &&
         event.type === 'mouseover' &&
-        !toolbar.classList.contains('inside') &&
-        event.clientY < top &&
-        event.clientY > top - toolbar.offsetHeight - 12
+        (!element ||
+          (!toolbar.classList.contains('inside') &&
+            event.clientY < top &&
+            event.clientY > top - toolbar.offsetHeight - 12))
       ) {
         pending = setTimeout(() => show(element), SWITCH_DELAY);
       } else {
@@ -397,7 +450,17 @@
       }
     });
     window.addEventListener('scroll', place, { capture: true, passive: true });
-    window.addEventListener('resize', place);
+    window.addEventListener('resize', () => {
+      if (kept?.element.isConnected) {
+        window.scrollBy({
+          top: kept.element.getBoundingClientRect().top - kept.top,
+          // A frontend's smooth scrolling would show the jump this undoes.
+          behavior: 'instant',
+        });
+      }
+      kept = null;
+      place();
+    });
     new MutationObserver(() => {
       if (current && !current.isConnected) {
         show(null);

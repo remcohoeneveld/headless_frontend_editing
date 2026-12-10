@@ -40,6 +40,9 @@
 
   const FLASH_KEY = 'headlessFrontendEditing.flash';
   const FLASH_TIME = 4000;
+  // A preview token lasts 10 minutes (PreviewToken::TTL). It is reused for 5,
+  // so a page shown with it still has 5 minutes to load what it needs.
+  const TOKEN_REUSE = 300000;
 
   /**
    * Keeps a confirmation to show after the page reloads.
@@ -79,6 +82,8 @@
   // The page that reported last, by the id client.js sends in hfe:ready.
   let reporter = null;
   let csrfToken = null;
+  // The last preview token request, and when it was sent.
+  let previewToken = null;
 
   /**
    * Fails a fetch response that is not 2xx.
@@ -120,12 +125,45 @@
     return csrfToken;
   };
 
+  /**
+   * Returns a preview token, fetched again once it is 5 minutes old.
+   *
+   * @return {Promise<string>}
+   *   The token.
+   */
+  const token = () => {
+    if (!previewToken || Date.now() - previewToken.time >= TOKEN_REUSE) {
+      const request = {
+        time: Date.now(),
+        token: csrf()
+          .then((csrfToken) =>
+            fetch(settings().tokenUrl, {
+              method: 'POST',
+              cache: 'no-store',
+              headers: { 'X-CSRF-Token': csrfToken },
+            }),
+          )
+          .then(ok)
+          .then((response) => response.json())
+          .then((result) => result.token),
+      };
+      // A failed request is not reused.
+      request.token.catch(() => {
+        if (previewToken === request) {
+          previewToken = null;
+        }
+      });
+      previewToken = request;
+    }
+    return previewToken.token;
+  };
+
   const toFrontend = (message) => {
     preview().contentWindow.postMessage({ v: 1, ...message }, frontendOrigin());
   };
 
   /**
-   * Shows a path in the preview, with a fresh preview token.
+   * Shows a path in the preview, with a preview token.
    *
    * A later call replaces one still waiting for its token.
    *
@@ -139,22 +177,13 @@
     shown = null;
     resent = false;
     const call = shows;
-    csrf()
-      .then((csrfToken) =>
-        fetch(settings().tokenUrl, {
-          method: 'POST',
-          cache: 'no-store',
-          headers: { 'X-CSRF-Token': csrfToken },
-        }),
-      )
-      .then(ok)
-      .then((response) => response.json())
-      .then(({ token }) => {
+    token()
+      .then((value) => {
         // A form sent meanwhile left the page this live preview shows, and a
         // save removes it.
         if (call === shows && !(replacing && LIVE.test(path))) {
           shown = path;
-          toFrontend({ type: 'hfe:show', path, token });
+          toFrontend({ type: 'hfe:show', path, token: value });
         }
       })
       .catch(warn);

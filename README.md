@@ -112,9 +112,11 @@ user may not edit are not shown. Live preview needs a node as the root.
 
 ### Soft navigation
 
-When the sidebar saves or live-previews, Drupal sends `hfe:show` with a fresh
-`path` and `token`. The client fires a cancelable `hfe:show` event on `window`
-with `detail: {path, token}`. If nobody calls `preventDefault()` it replaces the
+When the sidebar saves or live-previews, Drupal sends `hfe:show` with a `path`
+and a preview `token`. A token is reused for 5 of its 10 minutes, so the next
+`hfe:show` can carry the same path and token: show the page again anyway. The
+client fires a cancelable `hfe:show` event on `window` with
+`detail: {path, token}`. If nobody calls `preventDefault()` it replaces the
 `path` and `token` query parameters and reloads. Frameworks with soft
 navigation (Next.js `router.replace`) should handle the event.
 

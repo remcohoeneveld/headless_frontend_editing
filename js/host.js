@@ -58,6 +58,29 @@
     }
   };
 
+  /**
+   * Shows a confirmation above the dock for a few seconds.
+   *
+   * @param {string} message
+   *   Plain text.
+   */
+  const toast = (message) => {
+    const element = document.createElement('div');
+    element.className = 'hfe-toast';
+    element.setAttribute('role', 'status');
+    document.body.append(element);
+    // Filled after insertion, so screen readers announce it.
+    setTimeout(() => {
+      element.textContent = message;
+    }, 100);
+    setTimeout(() => {
+      element.classList.add('hfe-toast--out');
+      element.addEventListener('animationend', () => element.remove());
+      // Without animations (reduced motion), animationend never comes.
+      setTimeout(() => element.remove(), 400);
+    }, FLASH_TIME);
+  };
+
   // Elements and settings are looked up on use: the message listener below is
   // registered before behaviors attach, so no early message is lost.
   const preview = () => document.querySelector('.hfe-preview');
@@ -300,6 +323,14 @@
     restore();
   };
 
+  const hide = () => {
+    editor().hidden = true;
+    replacing = true;
+    editorFrame().src = 'about:blank';
+    dirty = false;
+    preview().focus();
+  };
+
   /**
    * Closes the sidebar, after confirming that unsaved changes may go.
    */
@@ -307,12 +338,53 @@
     if (!editor() || editor().hidden || !hfe.confirmDiscard()) {
       return;
     }
-    editor().hidden = true;
-    replacing = true;
-    editorFrame().src = 'about:blank';
-    dirty = false;
-    preview().focus();
+    hide();
     restore();
+  };
+
+  /**
+   * Shows the page as saved: closes the sidebar and loads only the preview.
+   *
+   * The dock and settings are fetched again meanwhile, as a save can change
+   * the title, status, tabs and tools in the dock, and the path. If that
+   * fails, or the page is no longer editable, the host page loads again.
+   *
+   * @param {string} message
+   *   The confirmation to show, in plain text.
+   */
+  hfe.saved = (message) => {
+    hide();
+    live = false;
+    show(settings().path);
+    toast(message);
+    fetch(window.location.href, { cache: 'no-store' })
+      .then(ok)
+      .then((response) => response.text())
+      .then((html) => {
+        const page = new DOMParser().parseFromString(html, 'text/html');
+        const panel = page.querySelector('.hfe-panel');
+        const next = JSON.parse(
+          page.querySelector('[data-drupal-selector="drupal-settings-json"]')
+            ?.textContent || '{}',
+        ).headlessFrontendEditing;
+        if (!panel || !next?.editable) {
+          throw new Error('The page is no longer editable here.');
+        }
+        document.querySelector('.hfe-panel').replaceWith(panel);
+        document.title = page.title;
+        const moved = next.path !== settings().path;
+        drupalSettings.headlessFrontendEditing = next;
+        // The saved page has another path, such as a new alias.
+        if (moved) {
+          show(next.path);
+        }
+        Drupal.attachBehaviors(panel, drupalSettings);
+      })
+      .catch((error) => {
+        warn(error);
+        hfe.flash(message);
+        window.location.reload();
+      });
   };
 
   const onEscape = (event) => {
@@ -360,11 +432,10 @@
         live = true;
         show(data.path);
       } else if (data.type === 'hfe:saved') {
-        hfe.flash(
+        hfe.saved(
           (typeof data.message === 'string' && data.message.trim()) ||
             Drupal.t('Saved.'),
         );
-        window.location.reload();
       }
     }
   });
@@ -380,23 +451,9 @@
         } catch (e) {
           return;
         }
-        if (!message) {
-          return;
+        if (message) {
+          toast(message);
         }
-        const toast = document.createElement('div');
-        toast.className = 'hfe-toast';
-        toast.setAttribute('role', 'status');
-        document.body.append(toast);
-        // Filled after insertion, so screen readers announce it.
-        setTimeout(() => {
-          toast.textContent = message;
-        }, 100);
-        setTimeout(() => {
-          toast.classList.add('hfe-toast--out');
-          toast.addEventListener('animationend', () => toast.remove());
-          // Without animations (reduced motion), animationend never comes.
-          setTimeout(() => toast.remove(), 400);
-        }, FLASH_TIME);
       });
     },
   };

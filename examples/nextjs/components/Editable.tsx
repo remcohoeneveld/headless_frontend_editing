@@ -13,9 +13,8 @@ export function Editable({ target, editing, children }: { target: string; editin
     const onShow = (event: Event) => {
       event.preventDefault();
       const { path, token } = (event as CustomEvent<{ path: string; token: string }>).detail;
-      // scroll: false keeps the editor's place after a live preview or close; a
-      // save reloads the whole Drupal page, and with it this iframe. The same
-      // URL as before still renders the page again.
+      // scroll: false keeps the editor's place after a live preview, close or
+      // save. The same URL as before still renders the page again.
       router.replace(`?${new URLSearchParams({ path, token, edit: '1' })}`, { scroll: false });
     };
     window.addEventListener('hfe:show', onShow);

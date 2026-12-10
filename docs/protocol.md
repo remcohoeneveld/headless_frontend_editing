@@ -50,6 +50,9 @@ or an ancestor, else `<html lang>`.
 On `hfe:show` the client dispatches a cancelable `hfe:show` event on `window`
 with `detail: {path, token}`. Without `preventDefault()` it replaces the `path`
 and `token` query parameters and reloads.
+Drupal reuses a token for 5 of its 10 minutes, so two `hfe:show` can carry the
+same path and token: a handler shows the page again anyway, it does not skip an
+unchanged URL.
 
 ## Frontend requirements
 

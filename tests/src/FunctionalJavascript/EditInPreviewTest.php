@@ -96,6 +96,74 @@ final class EditInPreviewTest extends WebDriverTestBase {
   }
 
   /**
+   * Tests that a pointer click leaves no focus that keeps the toolbar open.
+   *
+   * Chrome focuses a clicked button. Focus in the toolbar keeps it open, so
+   * the toolbar of the target just edited stayed while the pointer moved on.
+   */
+  public function testToolbarFollowsPointerAfterClick(): void {
+    $toolbar = "document.querySelector('[data-hfe-overlay]').shadowRoot";
+    $this->hoverTitle();
+    // The sidebar is open already, as when editing one section after another.
+    $this->getSession()->executeScript("$toolbar.querySelector('button').click()");
+    $this->getSession()->switchToIFrame();
+    $this->assertNotNull($this->assertSession()->waitForElementVisible('css', '.hfe-editor'));
+    $this->enterFrame('hfe-preview');
+
+    // A mouse click: the button got focus as the pointer pressed it.
+    $this->getSession()->executeScript("const button = $toolbar.querySelector('button'); button.focus(); button.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));");
+    $this->assertNull($this->getSession()->evaluateScript("$toolbar.activeElement"));
+    // The page's own target, around the title, takes the toolbar over.
+    $this->getSession()->executeScript("document.querySelector('main').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));");
+    $this->assertNotSame('Title', $this->getSession()->evaluateScript("$toolbar.querySelector('.toolbar:not([hidden]) .label')?.textContent"));
+  }
+
+  /**
+   * Tests that the toolbar waits a moment when the pointer leaves all targets.
+   *
+   * On its way to the toolbar the pointer may cross something that is no
+   * target, such as a sticky header over the top of the section.
+   */
+  public function testToolbarWaitsWhenPointerLeavesTargets(): void {
+    $overlay = "document.querySelector('[data-hfe-overlay]')";
+    $hidden = "$overlay.shadowRoot.querySelector('.toolbar').hidden";
+    $this->hoverTitle();
+    $this->getSession()->executeScript("document.body.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));");
+    $this->assertFalse($this->getSession()->evaluateScript($hidden));
+    // Reaching the toolbar keeps it open.
+    $this->getSession()->executeScript("$overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));");
+    usleep(600000);
+    $this->assertFalse($this->getSession()->evaluateScript($hidden));
+    // Staying off the targets hides it.
+    $this->getSession()->executeScript("document.body.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));");
+    $this->assertTrue($this->getSession()->wait(2000, $hidden));
+  }
+
+  /**
+   * Tests that the target being edited stays in view as the sidebar opens.
+   *
+   * The open sidebar narrows the preview, which reflows: a section above that
+   * scales with the width shrinks, and the browser keeps the scroll offset.
+   */
+  public function testSidebarKeepsTargetInView(): void {
+    $this->hoverTitle();
+    // A frontend that defeats scroll anchoring, with a square above the title
+    // and room to scroll.
+    $this->getSession()->executeScript("document.documentElement.style.overflowAnchor = 'none'; const square = document.createElement('div'); square.style.aspectRatio = '1'; document.querySelector('main').prepend(square); const room = document.createElement('div'); room.style.height = '3000px'; document.body.append(room); const h1 = document.querySelector('h1'); window.scrollTo(0, window.scrollY + h1.getBoundingClientRect().top - 200);");
+    $this->assertSame(200, $this->getSession()->evaluateScript("Math.round(document.querySelector('h1').getBoundingClientRect().top)"));
+    $width = $this->getSession()->evaluateScript('window.innerWidth');
+
+    $this->getSession()->executeScript("document.querySelector('[data-hfe-overlay]').shadowRoot.querySelector('button').click()");
+    // The open sidebar narrows the preview by :has(), which the test browser
+    // may lack: narrowed here the same way.
+    $this->getSession()->executeScript("window.parent.document.querySelector('.hfe-preview').style.inlineSize = '600px';");
+    $this->assertTrue($this->getSession()->wait(10000, "window.innerWidth < $width"));
+    // The resize event follows the reflow within a frame.
+    usleep(300000);
+    $this->assertSame(200, $this->getSession()->evaluateScript("Math.round(document.querySelector('h1').getBoundingClientRect().top)"));
+  }
+
+  /**
    * Tests Escape inside the sidebar, and the unsaved changes confirmation.
    */
   public function testEscapeInSidebarCloses(): void {
@@ -154,7 +222,9 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->assertSame($live_token, $this->previewParam('token'));
     $this->assertSame(0, $this->getSession()->evaluateScript('window.hfeTokens'));
     // Six minutes on, less than half of its 10 minutes is left: the next
-    // change fetches a new one.
+    // change fetches a new one. Only the browser's clock moves on, and tokens
+    // carry their expiry in seconds: let Drupal's differ too.
+    sleep(1);
     $this->getSession()->executeScript('const now = Date.now; Date.now = () => now() + 360000;');
     $this->liveTitle('Live title');
     $this->assertSame(1, $this->getSession()->evaluateScript('window.hfeTokens'));

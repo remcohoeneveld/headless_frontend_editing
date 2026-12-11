@@ -64,7 +64,10 @@ unchanged URL.
 3. `Content-Security-Policy: frame-ancestors <drupal-origin>` and
    `Referrer-Policy: no-referrer` on that route.
 4. A revalidate endpoint checking `X-HFE-Revalidate-Secret`. Body:
-   `{"entities":[{"type","uuid","langcode","path"?}]}`. `path` is the
-   page of that translation (alias and language prefix, without host or
-   Drupal's base URL), only for entities with a page of their own: not for
-   menu links, whose canonical URL is their edit form.
+   `{"entities":[{"type","uuid","langcode","path"?}]}`. Key the cache on
+   `type:uuid`, the string of the entity's `data-hfe` target: it reaches every
+   page that shows the entity, the front page at `/` included. `path` is a hint
+   for frontends that cache per URL: the page of that translation (alias and
+   language prefix, without host or Drupal's base URL), only for entities with
+   a page of their own: not for menu links, whose canonical URL is their edit
+   form.

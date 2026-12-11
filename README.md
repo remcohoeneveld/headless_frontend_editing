@@ -93,7 +93,10 @@ Next.js is in `examples/nextjs`.
    header `X-HFE-Revalidate-Secret` and body
    `{"entities":[{"type":"node","uuid":"…","langcode":"nl","path":"/nl/about"}]}`
    after a request that changed entities. Check the secret and refresh your
-   cache. `path` is the page of that translation, without host (with language
+   cache, keyed on `type:uuid` (the string of the `data-hfe` target): tag
+   cached loads with it for every entity they show, and listings with the
+   type. That reaches every page showing the entity, the front page at `/`
+   included. `path` is the page of that translation, without host (with language
    domains, `langcode` tells the domain). It is only sent for entities with a
    page of their own: menu links, whose canonical URL is their edit form, get
    none. Language-neutral content gets the default language's path. On delete

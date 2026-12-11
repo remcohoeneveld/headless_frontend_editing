@@ -1,8 +1,6 @@
 import Script from 'next/script';
 import { Editable } from '@/components/Editable';
 
-export const dynamic = 'force-dynamic';
-
 type Props = {
   searchParams: Promise<{ path?: string; token?: string; revision?: string; edit?: string }>;
 };

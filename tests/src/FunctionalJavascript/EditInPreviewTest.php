@@ -384,6 +384,10 @@ final class EditInPreviewTest extends WebDriverTestBase {
     $this->getSession()->switchToIFrame();
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.hfe-preview').contentDocument.querySelector('h1')?.textContent === 'Unsaved title'"));
     $live = $this->previewParam('path');
+    // The heading shows before the deferred client.js runs. Until it listens,
+    // the path sent again for the report faked below is missed too, and the
+    // page's own report finds it sent already.
+    $this->assertTrue($this->getSession()->wait(10000, "!!document.querySelector('.hfe-preview').contentDocument.querySelector('[data-hfe-overlay]')"));
 
     // The preview misses the next hfe:show, like a page before client.js runs.
     $this->getSession()->executeScript("const w = document.querySelector('.hfe-preview').contentWindow; const post = w.postMessage; w.postMessage = function (message, ...rest) { if (message?.type === 'hfe:show' && !window.hfeMissed) { window.hfeMissed = true; return; } return post.call(this, message, ...rest); };");
